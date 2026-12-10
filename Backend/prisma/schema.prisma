@@ -1,0 +1,56 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+
+enum UserType {
+  CLIENT
+  COMPANY
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  ORGANIZATION
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  phoneNumber  String   @unique @map("phone_number")
+  passwordHash String   @map("password_hash")
+  type         UserType
+
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  customerProfile CustomerProfile?
+
+  @@map("users")
+}
+
+model CustomerProfile {
+  profileId       String       @id @default(uuid()) @map("profile_id") @db.Uuid
+  userId          String       @unique @map("user_id") @db.Uuid
+
+  customerType    CustomerType @map("customer_type")
+  gstNumber       String?      @map("gst_number")
+  billingAddress  String?      @db.Text @map("billing_address")
+  shippingAddress String?      @db.Text @map("shipping_address")
+
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("customer_profiles")
+}
