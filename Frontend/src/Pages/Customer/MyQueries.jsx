@@ -6,9 +6,8 @@ const NAV_ITEMS = [
   { id: 'catalog', label: 'Product Catalog', path: '/customer/product-catalog' },
   { id: 'submit-query', label: 'Submit Query', path: '/customer/submit-query' },
   { id: 'my-queries', label: 'My Queries', path: '/customer/my-queries' },
-  { id: 'quotations', label: 'Quotations' },
-  { id: 'my-orders', label: 'My Orders' },
-  { id: 'payments', label: 'Payments & Invoices' },
+  { id: 'quotations', label: 'Quotations', path: '/customer/quotations' },
+  { id: 'my-orders', label: 'My Orders', path: '/customer/my-orders' },
 ]
 
 const INITIAL_QUERIES = [
@@ -146,18 +145,11 @@ function NavIcon({ id, active }) {
         </svg>
       )
     case 'my-orders':
+    default:
       return (
         <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
           <path d="M12 12v9M12 12l8-4.5M12 12 4 7.5" />
-        </svg>
-      )
-    case 'payments':
-    default:
-      return (
-        <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <path d="M3 10h18M7 15h4" />
         </svg>
       )
   }

@@ -12,7 +12,6 @@ datasource db {
   provider = "postgresql"
 }
 
-
 enum UserType {
   CLIENT
   COMPANY
@@ -23,6 +22,31 @@ enum CustomerType {
   ORGANIZATION
 }
 
+enum QueryStatus {
+  QUERY_SENT
+  UNDER_REVIEW
+  QUOTATION_RECEIVED
+  QUOTATION_ACCEPTED
+  QUOTATION_REJECTED
+}
+
+enum ProductCategory {
+  T_SHIRT
+  POLO
+  HOODIE
+  SWEATSHIRT
+  OTHER
+}
+
+enum OrderStatus {
+  ORDER_CONFIRMED
+  IN_PRODUCTION
+  QUALITY_CHECK
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   name         String
@@ -30,27 +54,167 @@ model User {
   passwordHash String   @map("password_hash")
   type         UserType
 
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   customerProfile CustomerProfile?
+  queries         Query[]
+  orders          Order[]
 
   @@map("users")
 }
 
 model CustomerProfile {
-  profileId       String       @id @default(uuid()) @map("profile_id") @db.Uuid
-  userId          String       @unique @map("user_id") @db.Uuid
+  profileId String @id @default(uuid()) @map("profile_id") @db.Uuid
+  userId    String @unique @map("user_id") @db.Uuid
 
   customerType    CustomerType @map("customer_type")
   gstNumber       String?      @map("gst_number")
-  billingAddress  String?      @db.Text @map("billing_address")
-  shippingAddress String?      @db.Text @map("shipping_address")
+  billingAddress  String?      @map("billing_address") @db.Text
+  shippingAddress String?      @map("shipping_address") @db.Text
 
-  createdAt       DateTime     @default(now()) @map("created_at")
-  updatedAt       DateTime     @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("customer_profiles")
+}
+
+model Product {
+  id          String          @id @default(uuid()) @db.Uuid
+  productName String          @map("product_name")
+  description String          @db.Text
+  price       Decimal         @db.Decimal(12, 2)
+  imageUrl    String?         @map("image_url")
+  category    ProductCategory
+  fabric      String
+  gsm         Int
+  moq         Int
+  sizes       String[]
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  queries Query[]
+
+  @@index([category])
+  @@index([isActive])
+  @@map("products")
+}
+
+model Query {
+  id        String @id @default(uuid()) @db.Uuid
+  queryCode String @unique @default(cuid()) @map("query_code")
+
+  // Customer relationship
+  customerId String @map("customer_id") @db.Uuid
+  customer   User   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  // Product relationship
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  // Manufacturing requirements
+  quantity          Int
+  fabricComposition String?  @map("fabric_composition")
+  gsm               Int?
+  sizes             String[]
+  colors            String[]
+  customization     String?
+
+  // Delivery requirements
+  proposedDeliveryDate   DateTime @map("proposed_delivery_date")
+  additionalRequirements String?  @map("additional_requirements") @db.Text
+  referenceFiles         String[] @map("reference_files")
+
+  status QueryStatus @default(QUERY_SENT)
+
+  submittedAt DateTime @default(now()) @map("submitted_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  quotation Quotation?
+  order     Order?
+
+  @@index([customerId])
+  @@index([productId])
+  @@index([status])
+  @@map("queries")
+}
+
+model Quotation {
+  id String @id @default(uuid()) @db.Uuid
+
+  queryId String @unique @map("query_id") @db.Uuid
+  query   Query  @relation(fields: [queryId], references: [id], onDelete: Restrict)
+
+  quotedUnitPrice  Decimal @map("quoted_unit_price") @db.Decimal(12, 2)
+  totalQuotedPrice Decimal @map("total_quoted_price") @db.Decimal(14, 2)
+
+  expectedDeliveryDate DateTime @map("expected_delivery_date")
+  companyRemarks       String?  @map("company_remarks") @db.Text
+
+  respondedAt DateTime @default(now()) @map("responded_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  order Order?
+
+  @@map("quotations")
+}
+
+model Order {
+  id        String @id @default(uuid()) @db.Uuid
+  orderCode String @unique @map("order_code")
+
+  // Relations
+  queryId String @unique @map("query_id") @db.Uuid
+  query   Query  @relation(fields: [queryId], references: [id], onDelete: Restrict)
+
+  quotationId String    @unique @map("quotation_id") @db.Uuid
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+
+  customerId String @map("customer_id") @db.Uuid
+  customer   User   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  // Confirmed product snapshot
+  productName       String   @map("product_name")
+  quantity          Int
+  fabricComposition String?  @map("fabric_composition")
+  gsm               Int?
+  sizes             String[]
+  colors            String[]
+
+  // Confirmed pricing
+  quotedUnitPrice Decimal @map("quoted_unit_price") @db.Decimal(12, 2)
+  totalAmount     Decimal @map("total_amount") @db.Decimal(14, 2)
+
+  // Delivery
+  expectedDeliveryDate DateTime  @map("expected_delivery_date")
+  shippedAt            DateTime? @map("shipped_at")
+  deliveredAt          DateTime? @map("delivered_at")
+
+  // Payment summary
+  advanceAmount     Decimal @map("advance_amount") @db.Decimal(14, 2)
+  advancePaidAmount Decimal @default(0) @map("advance_paid_amount") @db.Decimal(14, 2)
+  balanceAmount     Decimal @map("balance_amount") @db.Decimal(14, 2)
+
+  // Production tracking
+  status             OrderStatus @default(ORDER_CONFIRMED)
+  productionProgress Int         @default(0) @map("production_progress")
+  manufacturingUnit  String?     @map("manufacturing_unit")
+
+  // Invoice
+  invoiceNumber      String?   @unique @map("invoice_number")
+  invoiceUrl         String?   @map("invoice_url")
+  invoiceGeneratedAt DateTime? @map("invoice_generated_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
 }

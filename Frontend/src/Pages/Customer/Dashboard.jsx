@@ -6,9 +6,8 @@ const NAV_ITEMS = [
   { id: 'catalog', label: 'Product Catalog', path: '/customer/product-catalog' },
   { id: 'submit-query', label: 'Submit Query', path: '/customer/submit-query' },
   { id: 'my-queries', label: 'My Queries', path: '/customer/my-queries' },
-  { id: 'quotations', label: 'Quotations' },
-  { id: 'my-orders', label: 'My Orders' },
-  { id: 'payments', label: 'Payments & Invoices' },
+  { id: 'quotations', label: 'Quotations', path: '/customer/quotations' },
+  { id: 'my-orders', label: 'My Orders', path: '/customer/my-orders' },
 ]
 
 const KPI_DATA = {
@@ -38,7 +37,7 @@ const KPI_DATA = {
       id: 'delivered',
       label: 'Delivered Orders',
       value: 7,
-      change: '+17%',
+      change: '-17%',
       points: [15, 21, 19, 31, 25, 42],
     },
   ],
@@ -98,7 +97,7 @@ const KPI_DATA = {
       id: 'delivered',
       label: 'Delivered Orders',
       value: 14,
-      change: '+22%',
+      change: '-22%',
       points: [14, 22, 24, 32, 36, 44],
     },
   ],
@@ -229,19 +228,12 @@ function NavIcon({ id, active }) {
         </svg>
       )
     case 'my-orders':
+    default:
       return (
         <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <rect x="4" y="5" width="16" height="15" rx="2" />
           <path d="M8 3v4M16 3v4M4 10h16" />
           <path d="m9.5 15 1.8 1.8 3.4-3.6" />
-        </svg>
-      )
-    case 'payments':
-    default:
-      return (
-        <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="4" y="4" width="16" height="16" rx="2" />
-          <path d="M8 9h8M8 13h4M8 17h6" />
         </svg>
       )
   }
@@ -1107,7 +1099,7 @@ const Dashboard = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setToastMsg('My Orders page will be wired next.')}
+                  onClick={() => navigate('/customer/my-orders')}
                   className="text-[12px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
                 >
                   View All →
