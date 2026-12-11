@@ -1,8 +1,18 @@
-  import react from '@vitejs/plugin-react'
-  import { defineConfig } from 'vite'
-  import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
 
-  // https://vite.dev/config/
-  export default defineConfig({
-    plugins: [react(),tailwindcss()],
-  })
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  server: {
+    host: 'localhost',
+    port: 5174,
+    strictPort: true,
+    hmr: {
+      protocol: 'ws',
+      host: 'localhost',
+      port: 5174,
+    },
+  },
+})

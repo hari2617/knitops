@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-
+import axios from 'axios'
 function KnitOpsBrandHeader() {
   return (
     <div className="flex items-center justify-center gap-4 mb-7 select-none">
@@ -72,7 +72,7 @@ const SignUp = () => {
   const [errorMsg, setErrorMsg] = useState('')
   const [statusMsg, setStatusMsg] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit =async (e) => {
     e.preventDefault()
     setErrorMsg('')
     setStatusMsg('')
@@ -84,16 +84,39 @@ const SignUp = () => {
       setErrorMsg('Please fill in all fields.')
       return
     }
+    if(password.length<8 || confirmPassword.length<8){
+      setErrorMsg('Password length should be greater than 8.')
+      return
+    }
     if (password !== confirmPassword) {
       setErrorMsg('Passwords do not match.')
       return
     }
 
-    // Payload ready for backend integration: { fullName: trimmedName, contactNumber: trimmedContact, password }
-    setStatusMsg('Account payload prepared (frontend only — redirecting to Login)...')
-    setTimeout(() => {
-      navigate('/login')
-    }, 800)
+    try {
+        const res = await axios.post(
+            `${import.meta.env.VITE_BACKEND_URL}/auth/signup`,
+            {
+                fullName: trimmedName,
+                contactNumber: trimmedContact,
+                password
+            }
+        );
+
+        setStatusMsg('Account created successfully! Redirecting to Login...');
+
+        setTimeout(() => {
+            navigate('/login');
+        }, 3000);
+
+    } catch (error) {
+        console.error('Signup error:', error);
+
+        setErrorMsg(
+            error.response?.data?.message ||
+            'Signup failed. Please try again.'
+        );
+    }
   }
 
   return (
