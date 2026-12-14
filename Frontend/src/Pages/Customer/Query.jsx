@@ -665,7 +665,6 @@ const Query = () => {
     form.append("notes", notes);
     const selectedProduct = PRODUCT_OPTIONS.find((p) => p.name === product)
     form.append("id", selectedProduct?.id ?? "")
-
     setNotes("");
     setUploadedFiles([])
     
