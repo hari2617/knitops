@@ -1,3 +1,4 @@
+import axios from 'axios'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -260,6 +261,98 @@ function GarmentThumb({ type }) {
   }
 }
 
+function formatQueryDate(value) {
+  if (!value) return '—'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return String(value)
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
+function mapQueryStatus(status) {
+  switch (status) {
+    case 'QUERY_SENT':
+      return 'Quotation Pending'
+    case 'UNDER_REVIEW':
+      return 'Under Review'
+    case 'QUOTATION_RECEIVED':
+      return 'Quotation Received'
+    case 'QUOTATION_ACCEPTED':
+      return 'Converted to Order'
+    case 'QUOTATION_REJECTED':
+      return 'Rejected'
+    default:
+      return status || 'Quotation Pending'
+  }
+}
+
+function inferThumbType(productName = '', firstColor = '') {
+  const name = productName.toLowerCase()
+  const color = firstColor.toLowerCase()
+  if (name.includes('polo')) return 'polo-black'
+  if (name.includes('hoodie')) return 'hoodie-maroon'
+  if (name.includes('sweatshirt')) return 'sweatshirt-grey'
+  if (name.includes('round') || color.includes('1d2948') || color.includes('1e2a4a')) return 'tee-navy'
+  return 'tee-white'
+}
+
+function normalizeQuery(row) {
+  const productName =
+    typeof row.product === 'string'
+      ? row.product
+      : row.product?.productName || row.productName || 'Manufacturing Query'
+
+  const fabric = row.fabricComposition || row.fabric || '—'
+  const gsm =
+    row.gsm != null && row.gsm !== ''
+      ? String(row.gsm).toUpperCase().includes('GSM')
+        ? String(row.gsm)
+        : `${row.gsm} GSM`
+      : '—'
+
+  const colors =
+    Array.isArray(row.colors) && row.colors.length > 0
+      ? row.colors
+      : row.colorHex
+        ? [row.colorHex]
+        : []
+
+  const quantityDisplay =
+    typeof row.quantity === 'number'
+      ? `${row.quantity.toLocaleString('en-IN')} pcs`
+      : row.quantity || '—'
+
+  const requestedDelivery = formatQueryDate(
+    row.proposedDeliveryDate || row.requestedDelivery
+  )
+  const updatedOn = formatQueryDate(row.updatedAt || row.updatedOn)
+  const status = mapQueryStatus(row.status)
+  const sizes = Array.isArray(row.sizes) ? row.sizes : []
+  const notes = row.additionalRequirements || row.notes || 'No additional requirements.'
+
+  return {
+    ...row,
+    id: row.id,
+    displayId: row.queryCode || row.id,
+    productName,
+    fabric,
+    gsm,
+    colors,
+    colorLabel: row.color || (colors.length > 0 ? colors.join(', ') : '—'),
+    sizes,
+    quantityDisplay,
+    requestedDelivery,
+    updatedOn,
+    status,
+    customization: row.customization || 'None',
+    notes,
+    thumbType: row.thumbType || inferThumbType(productName, colors[0] || ''),
+  }
+}
+
 function getStatusPillStyle(status) {
   switch (status) {
     case 'Quotation Pending':
@@ -271,6 +364,11 @@ function getStatusPillStyle(status) {
       return {
         pill: 'bg-amber-500/10 text-amber-300 border-amber-400/20',
         dot: 'bg-amber-400',
+      }
+    case 'Rejected':
+      return {
+        pill: 'bg-rose-500/10 text-rose-300 border-rose-400/20',
+        dot: 'bg-rose-400',
       }
     case 'Quotation Received':
     case 'Converted to Order':
@@ -307,25 +405,30 @@ const MyQueries = () => {
     return () => window.removeEventListener('click', closeMenus)
   }, [])
 
+  const normalizedQueries = useMemo(
+    () => (Array.isArray(queries) ? queries.map(normalizeQuery) : []),
+    [queries]
+  )
+
   const stats = useMemo(() => {
-    const total = queries.length
-    const underReview = queries.filter(
+    const total = normalizedQueries.length
+    const underReview = normalizedQueries.filter(
       (q) => q.status === 'Under Review' || q.status === 'Quotation Pending'
     ).length
-    const quotationReceived = queries.filter((q) => q.status === 'Quotation Received').length
-    const converted = queries.filter((q) => q.status === 'Converted to Order').length
+    const quotationReceived = normalizedQueries.filter((q) => q.status === 'Quotation Received').length
+    const converted = normalizedQueries.filter((q) => q.status === 'Converted to Order').length
     return { total, underReview, quotationReceived, converted }
-  }, [queries])
+  }, [normalizedQueries])
 
   const filteredQueries = useMemo(() => {
-    if (statusFilter === 'All') return queries
+    if (statusFilter === 'All') return normalizedQueries
     if (statusFilter === 'Under Review') {
-      return queries.filter(
+      return normalizedQueries.filter(
         (q) => q.status === 'Under Review' || q.status === 'Quotation Pending'
       )
     }
-    return queries.filter((q) => q.status === statusFilter)
-  }, [queries, statusFilter])
+    return normalizedQueries.filter((q) => q.status === statusFilter)
+  }, [normalizedQueries, statusFilter])
 
   const handleToggleFilter = (target) => {
     setStatusFilter((prev) => (prev === target ? 'All' : target))
@@ -339,6 +442,23 @@ const MyQueries = () => {
     }
     setToastMsg(`Removed ${queryId} (frontend preview).`)
   }
+
+  useEffect(() => {
+    const fetchQueries = async () => {
+      try {
+        const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/data/queries`, {
+          withCredentials: true,
+        })
+        if (Array.isArray(res.data?.data)) {
+          setQueries(res.data.data)
+        }
+      } catch (err) {
+        console.log(err)
+      }
+    }
+
+    fetchQueries()
+  }, [])
 
   return (
     <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans antialiased selection:bg-zinc-700 selection:text-white">
@@ -676,8 +796,8 @@ const MyQueries = () => {
                           key={row.id}
                           className="hover:bg-white/[0.02] transition-colors"
                         >
-                          <td className="py-4 pl-6 pr-4 text-[13px] font-medium text-zinc-100 whitespace-nowrap">
-                            {row.id}
+                          <td className="py-4 pl-6 pr-4 text-[13px] font-medium text-zinc-100 whitespace-nowrap font-mono">
+                            {row.displayId}
                           </td>
 
                           <td className="py-4 px-4">
@@ -685,17 +805,33 @@ const MyQueries = () => {
                               <GarmentThumb type={row.thumbType} />
                               <div>
                                 <div className="text-[13.5px] font-medium text-white leading-snug">
-                                  {row.product}
+                                  {row.productName}
                                 </div>
-                                <div className="text-[11.5px] text-zinc-400 mt-0.5">
-                                  {row.specs}
+                                <div className="text-[11.5px] text-zinc-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                  <span>{row.gsm}</span>
+                                  {row.colors.length > 0 && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="inline-flex items-center gap-1">
+                                        {row.colors.map((hex) => (
+                                          <span
+                                            key={hex}
+                                            title={hex}
+                                            className="w-2.5 h-2.5 rounded-full border border-white/25 inline-block"
+                                            style={{ backgroundColor: hex }}
+                                          />
+                                        ))}
+                                      </span>
+                                      <span>{row.colorLabel}</span>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             </div>
                           </td>
 
                           <td className="py-4 px-4 text-[13px] text-zinc-200 whitespace-nowrap">
-                            {row.quantity}
+                            {row.quantityDisplay}
                           </td>
 
                           <td className="py-4 px-4 text-[13px] text-zinc-200 whitespace-nowrap">
@@ -763,7 +899,7 @@ const MyQueries = () => {
                                       navigate('/customer/submit-query', {
                                         state: {
                                           product: {
-                                            name: row.product,
+                                            name: row.productName,
                                             fabric: row.fabric,
                                             gsmValue: parseInt(row.gsm, 10) || 180,
                                           },
@@ -842,8 +978,8 @@ const MyQueries = () => {
               <div className="flex items-center gap-3">
                 <GarmentThumb type={selectedQuery.thumbType} />
                 <div>
-                  <div className="text-xs font-mono text-zinc-400">{selectedQuery.id}</div>
-                  <h3 className="text-lg font-semibold text-white">{selectedQuery.product}</h3>
+                  <div className="text-xs font-mono text-zinc-400">{selectedQuery.displayId}</div>
+                  <h3 className="text-lg font-semibold text-white">{selectedQuery.productName}</h3>
                 </div>
               </div>
               <button
@@ -859,7 +995,7 @@ const MyQueries = () => {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <div className="rounded-xl bg-[#101012] border border-white/[0.07] p-3">
                 <div className="text-[10.5px] text-zinc-500">Quantity</div>
-                <div className="text-xs font-medium text-white mt-0.5">{selectedQuery.quantity}</div>
+                <div className="text-xs font-medium text-white mt-0.5">{selectedQuery.quantityDisplay}</div>
               </div>
               <div className="rounded-xl bg-[#101012] border border-white/[0.07] p-3">
                 <div className="text-[10.5px] text-zinc-500">Fabric &amp; GSM</div>
@@ -875,18 +1011,29 @@ const MyQueries = () => {
               </div>
               <div className="rounded-xl bg-[#101012] border border-white/[0.07] p-3">
                 <div className="text-[10.5px] text-zinc-500">Color</div>
-                <div className="text-xs font-medium text-white mt-0.5 flex items-center gap-1.5">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full border border-white/25 inline-block"
-                    style={{ backgroundColor: selectedQuery.colorHex }}
-                  />
-                  <span>{selectedQuery.color}</span>
+                <div className="text-xs font-medium text-white mt-1 flex items-center gap-1.5 flex-wrap">
+                  {selectedQuery.colors.length === 0 ? (
+                    <span className="text-zinc-400">—</span>
+                  ) : (
+                    selectedQuery.colors.map((hex) => (
+                      <span
+                        key={hex}
+                        className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.08]"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-white/25 inline-block shrink-0"
+                          style={{ backgroundColor: hex }}
+                        />
+                        <span className="font-mono text-[11px]">{hex}</span>
+                      </span>
+                    ))
+                  )}
                 </div>
               </div>
               <div className="rounded-xl bg-[#101012] border border-white/[0.07] p-3">
                 <div className="text-[10.5px] text-zinc-500">Sizes</div>
                 <div className="text-xs font-medium text-white mt-0.5">
-                  {selectedQuery.sizes.join(', ')}
+                  {selectedQuery.sizes.length > 0 ? selectedQuery.sizes.join(', ') : '—'}
                 </div>
               </div>
               <div className="rounded-xl bg-[#101012] border border-white/[0.07] p-3">
@@ -920,7 +1067,7 @@ const MyQueries = () => {
                     navigate('/customer/submit-query', {
                       state: {
                         product: {
-                          name: target.product,
+                          name: target.productName,
                           fabric: target.fabric,
                           gsmValue: parseInt(target.gsm, 10) || 180,
                         },

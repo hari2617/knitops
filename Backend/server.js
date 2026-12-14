@@ -1,7 +1,10 @@
 import express from 'express'
 import AuthRouter from './Routers/AuthRouter.js'
+import ImageRouter from './Routers/imageRouter.js'
+import GetDataRouter from './Routers/getDataRouter.js'
 import cors from 'cors'
 import dotenv from 'dotenv'
+import cookieParser from 'cookie-parser'
 
 dotenv.config();
 
@@ -12,8 +15,12 @@ app.use(cors({origin: process.env.FRONTEND_URL,credentials: true}))
 const PORT = process.env.PORT || 9000
 
 app.use(express.json());
+app.use(cookieParser())
 
 app.use('/auth',AuthRouter)
+app.use('/image',ImageRouter)
+app.use('/data',GetDataRouter)
+
 
 app.get('/',(req,res)=>{
     res.send("Hello 2027!")

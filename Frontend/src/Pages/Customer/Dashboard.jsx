@@ -1,5 +1,6 @@
+import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation,useNavigate } from 'react-router-dom'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -374,6 +375,8 @@ function OrderDeliveryChart({ series }) {
   const ordersArea = `${ordersLine} L ${ordersPts[ordersPts.length - 1].x} ${baselineY} L ${ordersPts[0].x} ${baselineY} Z`
   const deliveredArea = `${deliveredLine} L ${deliveredPts[deliveredPts.length - 1].x} ${baselineY} L ${deliveredPts[0].x} ${baselineY} Z`
 
+
+  
   return (
     <div className="relative w-full">
       <svg
@@ -668,8 +671,33 @@ const Dashboard = () => {
     navigate('/customer/submit-query')
   }
 
-  return (
-    <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans antialiased selection:bg-zinc-700 selection:text-white">
+  const [authErr,setAuthErr] = useState(false);
+  useEffect(()=>{
+   const func = async()=>{
+     try{
+          const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/auth/check`, {withCredentials: true})
+          console.log(res)
+          setAuthErr(false);
+    }
+    catch(err){
+        if(err.status === 404){
+          navigate('/login');
+        }else{
+          setAuthErr(true)
+        }
+        console.log(err.status);
+        
+    }
+   }
+
+   func()
+  },[])
+
+return (
+  authErr ? (
+    <h1>You don't have access to this page</h1>
+  ) : (
+      <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans antialiased selection:bg-zinc-700 selection:text-white">
       {/* Mobile sidebar backdrop */}
       {mobileMenuOpen && (
         <div
@@ -1190,6 +1218,8 @@ const Dashboard = () => {
       )}
     </div>
   )
+);
+
 }
 
 export default Dashboard

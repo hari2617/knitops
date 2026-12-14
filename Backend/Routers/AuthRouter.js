@@ -4,15 +4,50 @@ import bcrypt from 'bcrypt';
 import {prisma} from '../src/config/db.js';
 const router = express.Router();
 
-router.post('/login',(req,res)=>{
-    const received = req.body;
-    res.send("Successfully received!");
-    console.log(received);
+router.post('/login',async(req,res)=>{
+    const {contactNumber,password} = req.body;
+
+    try{
+        const user =await prisma.user.findUnique({
+            where : {phoneNumber:contactNumber}
+        })
+        //console.log(user)
+        if(!user){
+            return res.status(404).json({"message":"User not found. Create an account."})
+        }
+        
+        const isMatch = await bcrypt.compare(password,user.passwordHash);
+        console.log("pass",isMatch);
+        if(!isMatch){
+            return res.status(400).json({"message":"Contact number or Password is incorrect"});
+        }
+
+        const token = jwt.sign(
+            { userId: user.id,type:user.type },
+            process.env.JWT_SECRET,
+            { expiresIn: '3d' }
+        );
+        // console.log(token);
+        // 6. Store JWT in HTTP-only cookie
+        res.cookie('token', token, {
+            httpOnly: true,
+            maxAge: 3 * 24 * 60 * 60 * 1000
+        });
+
+        return res.status(200).json({"message":"Login successful"});
+    }
+    catch(err){
+        console.log(err);
+    }
+
+    res.send("success")
+    
 })
 
 router.post('/signup',async(req,res)=>{
      try {
         const { fullName, contactNumber, password } = req.body;
+        console.log({fullName,contactNumber,password})
 
         // 1. Validate input
         if (!fullName || !contactNumber || !password) {
@@ -51,21 +86,6 @@ router.post('/signup',async(req,res)=>{
             }
         });
 
-        // 5. Generate JWT token (valid for 3 days)
-        const token = jwt.sign(
-            { userId: user.id },
-            process.env.JWT_SECRET,
-            { expiresIn: '3d' }
-        );
-
-        // 6. Store JWT in HTTP-only cookie
-        res.cookie('token', token, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax',
-            maxAge: 3 * 24 * 60 * 60 * 1000
-        });
-
         // 7. Send response
         return res.status(201).json({
             message: 'Signup successful',
@@ -83,6 +103,23 @@ router.post('/signup',async(req,res)=>{
             message: 'Internal server error'
         });
     }
+})
+
+router.get('/check',(req,res)=>{
+    const token = req.cookies.token;
+
+
+    if(!token){
+        res.status(404).json({message:"User should login first"})
+    }
+
+    const  decoded = jwt.decode(token);
+    console.log(decoded)
+    if(decoded.type==="COMPANY"){
+        return res.status(400).json({message:"No access"})
+    }
+
+    return res.status(200).json({message:"authorised person"})
 })
 
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import axios from 'axios'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -207,6 +208,166 @@ function GarmentThumb({ type }) {
   }
 }
 
+function formatDate(value) {
+  if (!value) return '—'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return String(value)
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
+function formatDateTime(value) {
+  if (!value) return '—'
+  if (typeof value === 'string' && value.includes('•')) return value
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return String(value)
+  const datePart = parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+  const timePart = parsed.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${datePart} • ${timePart}`
+}
+
+function computeDeliveryNote(expectedVal, requestedVal) {
+  if (!expectedVal || !requestedVal) return ''
+  const exp = new Date(expectedVal)
+  const req = new Date(requestedVal)
+  if (Number.isNaN(exp.getTime()) || Number.isNaN(req.getTime())) return ''
+  const expUtc = Date.UTC(exp.getFullYear(), exp.getMonth(), exp.getDate())
+  const reqUtc = Date.UTC(req.getFullYear(), req.getMonth(), req.getDate())
+  const diffDays = Math.round((reqUtc - expUtc) / (1000 * 60 * 60 * 24))
+  if (diffDays === 0) return '(On requested date)'
+  if (diffDays > 0) return `(${diffDays} ${diffDays === 1 ? 'day' : 'days'} earlier than requested)`
+  const late = Math.abs(diffDays)
+  return `(${late} ${late === 1 ? 'day' : 'days'} after requested)`
+}
+
+function mapQuotationStatus(status) {
+  switch (status) {
+    case 'QUOTATION_ACCEPTED':
+      return 'Accepted'
+    case 'QUOTATION_REJECTED':
+      return 'Rejected'
+    case 'QUOTATION_RECEIVED':
+    case 'QUERY_SENT':
+    case 'UNDER_REVIEW':
+      return 'Response Received'
+    default:
+      return status || 'Response Received'
+  }
+}
+
+function inferThumbType(productName = '', firstColor = '') {
+  const name = productName.toLowerCase()
+  const color = firstColor.toLowerCase()
+  if (name.includes('polo')) return 'polo-black'
+  if (name.includes('sweatshirt')) return 'sweatshirt-grey'
+  if (name.includes('round') || color.includes('1d2948') || color.includes('1e2a4a')) return 'tee-navy'
+  return 'tee-white'
+}
+
+function formatINR(value) {
+  if (value == null || value === '') return '—'
+  const num = Number(value)
+  if (Number.isNaN(num)) return String(value)
+  return `₹${num.toLocaleString('en-IN')}`
+}
+
+function normalizeQuotation(row) {
+  const q = row.query || {}
+  const displayQueryId = q.queryCode || row.queryCode || row.queryId || row.id
+  const submittedOn = formatDate(q.submittedAt || row.submittedOn)
+
+  const product =
+    typeof row.product === 'string'
+      ? row.product
+      : q.product?.productName || row.product?.productName || q.productName || 'Manufacturing Query'
+
+  const rawQty = q.quantity ?? row.quantity
+  const sizes = Array.isArray(q.sizes) ? q.sizes : Array.isArray(row.sizes) ? row.sizes : []
+  const qtyText =
+    typeof rawQty === 'number'
+      ? `Qty: ${rawQty.toLocaleString('en-IN')} pcs`
+      : rawQty
+        ? `Qty: ${rawQty}`
+        : null
+  const sizesText = sizes.length > 0 ? `Sizes: ${sizes.join(', ')}` : null
+  const qtyLabel =
+    row.qtyLabel || [qtyText, sizesText].filter(Boolean).join(' • ') || 'Custom Specifications'
+
+  const requestedDeliveryRaw = q.proposedDeliveryDate || row.requestedDelivery
+  const expectedDeliveryRaw = row.expectedDeliveryDate || row.expectedDelivery
+
+  const requestedDelivery = formatDate(requestedDeliveryRaw)
+  const expectedDelivery = formatDate(expectedDeliveryRaw)
+  const deliveryNote =
+    row.deliveryNote || computeDeliveryNote(expectedDeliveryRaw, requestedDeliveryRaw)
+
+  const status = mapQuotationStatus(row.status || q.status)
+  const respondedAt = formatDateTime(row.respondedAt)
+
+  const unitPriceNum = row.quotedUnitPrice ?? row.pricePerPiece
+  const pricePerPiece =
+    unitPriceNum != null && !Number.isNaN(Number(unitPriceNum))
+      ? Number(unitPriceNum).toLocaleString('en-IN')
+      : '—'
+
+  const totalFormatted =
+    row.totalFormatted ||
+    formatINR(
+      row.totalQuotedPrice != null
+        ? row.totalQuotedPrice
+        : unitPriceNum != null && typeof rawQty === 'number'
+          ? Number(unitPriceNum) * rawQty
+          : null
+    )
+
+  const companyHeadline =
+    row.companyHeadline ||
+    row.companyRemarks ||
+    (status === 'Accepted'
+      ? 'Quotation accepted — Order confirmed!'
+      : status === 'Rejected'
+        ? 'Quotation declined by customer'
+        : 'We can fulfill your request!')
+
+  const footerNote =
+    row.footerNote ||
+    (status === 'Accepted'
+      ? 'Your order is confirmed and queued for production scheduling.'
+      : status === 'Rejected'
+        ? 'You can submit a revised query anytime from Submit Query.'
+        : 'If you accept, your quotation will be confirmed as an official manufacturing order.')
+
+  const colors = Array.isArray(q.colors) ? q.colors : []
+
+  return {
+    ...row,
+    displayQueryId,
+    submittedOn,
+    product,
+    qtyLabel,
+    requestedDelivery,
+    expectedDelivery,
+    deliveryNote,
+    status,
+    respondedAt,
+    pricePerPiece,
+    totalFormatted,
+    companyHeadline,
+    footerNote,
+    thumbType: row.thumbType || inferThumbType(product, colors[0] || ''),
+  }
+}
+
 function getStatusBadge(status) {
   switch (status) {
     case 'Accepted':
@@ -261,6 +422,7 @@ const Quotations = () => {
           ? {
               ...q,
               status: 'Accepted',
+              query: q.query ? { ...q.query, status: 'QUOTATION_ACCEPTED' } : q.query,
               companyHeadline: 'Quotation accepted — Order confirmed!',
               footerNote: 'Your order is confirmed and queued for production scheduling.',
             }
@@ -280,6 +442,7 @@ const Quotations = () => {
           ? {
               ...q,
               status: 'Rejected',
+              query: q.query ? { ...q.query, status: 'QUOTATION_REJECTED' } : q.query,
               companyHeadline: rejectReason.trim()
                 ? `Rejected: ${rejectReason.trim()}`
                 : 'Quotation declined by customer',
@@ -292,6 +455,30 @@ const Quotations = () => {
     setRejectReason('')
     setToastMsg('Quotation rejected (frontend preview).')
   }
+
+  useEffect(() => {
+    const fetchQuotations = async () => {
+      try {
+        const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/data/quotations`, {
+          withCredentials: true,
+        })
+        if (Array.isArray(res.data?.data)) {
+          setQuotations(res.data.data)
+          if (res.data.data.length > 0) {
+            setExpandedId(res.data.data[0].id)
+          } else {
+            setExpandedId(null)
+          }
+        }
+      } catch (err) {
+        console.log(err)
+      }
+    }
+
+    fetchQuotations()
+  }, [])
+
+  const normalizedQuotations = quotations.map(normalizeQuotation)
 
   return (
     <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans antialiased selection:bg-zinc-700 selection:text-white">
@@ -501,13 +688,21 @@ const Quotations = () => {
               </p>
             </div>
             <div className="text-[12px] text-zinc-500">
-              {quotations.length} Quotations • Click any row to expand or collapse
+              {normalizedQuotations.length} {normalizedQuotations.length === 1 ? 'Quotation' : 'Quotations'} • Click any row to expand or collapse
             </div>
           </div>
 
           {/* Expandable Quotations List */}
           <div className="space-y-4">
-            {quotations.map((quote) => {
+            {normalizedQuotations.length === 0 ? (
+              <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-12 px-6 text-center">
+                <p className="text-sm font-medium text-zinc-200">No quotations received yet</p>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Once the company responds to your queries, quotations will appear here.
+                </p>
+              </div>
+            ) : (
+              normalizedQuotations.map((quote) => {
               const isExpanded = expandedId === quote.id
               const badge = getStatusBadge(quote.status)
 
@@ -544,8 +739,8 @@ const Quotations = () => {
                       {/* Query ID */}
                       <div className="min-w-[155px] md:pr-6 md:border-r md:border-white/[0.07]">
                         <div className="text-[11.5px] text-zinc-400">Query ID</div>
-                        <div className="text-[15px] font-semibold text-white mt-0.5">
-                          {quote.queryId}
+                        <div className="text-[15px] font-semibold text-white mt-0.5 font-mono">
+                          {quote.displayQueryId}
                         </div>
                         <div className="text-[11.5px] text-zinc-500 mt-0.5">
                           Submitted on {quote.submittedOn}
@@ -737,7 +932,8 @@ const Quotations = () => {
                   )}
                 </section>
               )
-            })}
+            })
+            )}
           </div>
         </main>
       </div>
@@ -754,7 +950,7 @@ const Quotations = () => {
           >
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-base font-semibold text-white">
-                Reject Quotation ({rejectTarget.queryId})
+                Reject Quotation ({rejectTarget.displayQueryId})
               </h3>
               <button
                 type="button"

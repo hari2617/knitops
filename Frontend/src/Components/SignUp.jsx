@@ -100,14 +100,21 @@ const SignUp = () => {
                 fullName: trimmedName,
                 contactNumber: trimmedContact,
                 password
-            }
+            },
+             { withCredentials: true }
         );
 
-        setStatusMsg('Account created successfully! Redirecting to Login...');
+        // console.log(res)
 
-        setTimeout(() => {
-            navigate('/login');
-        }, 3000);
+        setStatusMsg('Account created successfully');
+        setConfirmPassword("")
+        setContactNumber("")
+        setFullName("")
+        setPassword("")
+
+        // setTimeout(() => {
+        //     navigate('/login');
+        // }, 3000);
 
     } catch (error) {
         console.error('Signup error:', error);

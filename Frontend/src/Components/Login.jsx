@@ -1,3 +1,4 @@
+import axios from 'axios'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
@@ -51,7 +52,7 @@ const Login = () => {
   const [errorMsg, setErrorMsg] = useState('')
   const [statusMsg, setStatusMsg] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async(e) => {
     e.preventDefault()
     setErrorMsg('')
     setStatusMsg('')
@@ -62,11 +63,21 @@ const Login = () => {
       return
     }
 
+    try{
+     const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/auth/login`,{contactNumber,password}, { withCredentials: true });
+      console.log(res)  
+      navigate('/customer/dashboard')
+    }
+    catch(err){
+      console.log(err.message);
+      setErrorMsg(
+            err.response?.data?.message ||
+            'Login failed. Please try again.'
+        );
+    }
+
     // Payload ready for backend integration: { contactNumber: trimmedContact, password, rememberMe }
-    setStatusMsg('Login ready (frontend only — navigating to Customer Dashboard)...')
-    navigate('/customer/dashboard', {
-      state: { authPreview: { contactNumber: trimmedContact, rememberMe } },
-    })
+    
   }
 
   return (

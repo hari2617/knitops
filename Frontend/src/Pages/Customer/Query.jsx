@@ -1,3 +1,4 @@
+import axios from 'axios'
 import React, { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -11,14 +12,14 @@ const NAV_ITEMS = [
 ]
 
 const PRODUCT_OPTIONS = [
-  { name: 'Cotton T-Shirt', defaultFabric: '100% Cotton', defaultGsm: '180' },
-  { name: 'Classic Cotton T-Shirt', defaultFabric: '100% Cotton', defaultGsm: '180' },
-  { name: 'Polo T-Shirt', defaultFabric: '100% Cotton', defaultGsm: '220' },
-  { name: 'Crew Neck Sweatshirt', defaultFabric: 'Cotton Blend', defaultGsm: '280' },
-  { name: 'Hoodie', defaultFabric: 'Cotton Blend', defaultGsm: '320' },
-  { name: 'Long Sleeve T-Shirt', defaultFabric: '100% Cotton', defaultGsm: '180' },
-  { name: 'Custom Knitwear', defaultFabric: 'Cotton Blend', defaultGsm: '240' },
-]
+  { id: "a3f8c2d1-7b64-4e91-9a25-6c8d1f3b5027", name: 'Cotton T-Shirt', defaultFabric: '100% Cotton', defaultGsm: '180' },
+  { id: "b7e4d9a2-3c81-4f56-8b12-9d6a2e5c7031", name: 'Classic Cotton T-Shirt', defaultFabric: '100% Cotton', defaultGsm: '180' },
+  { id: "c2d9a5f1-8e43-4b76-a912-5f3d7c8e2046", name: 'Polo T-Shirt', defaultFabric: '100% Cotton', defaultGsm: '220' },
+  { id: "d8a1f6c3-5b92-4e07-8c34-2a9d6f1b5038", name: 'Crew Neck Sweatshirt', defaultFabric: 'Cotton Blend', defaultGsm: '280' },
+  { id: "e5b2c8d4-9f61-4a37-b825-1c6d3e9f7042", name: 'Hoodie', defaultFabric: 'Cotton Blend', defaultGsm: '320' },
+  { id: "f1c7a3d9-2e85-4b64-9d31-7a5e8c2f6049", name: 'Long Sleeve T-Shirt', defaultFabric: '100% Cotton', defaultGsm: '180' },
+  { id: "92e7b4a1-6c53-4d89-a215-8f3b7e1c6042", name: 'Custom Knitwear', defaultFabric: 'Cotton Blend', defaultGsm: '240' },
+];
 
 const FABRIC_OPTIONS = [
   '100% Cotton',
@@ -528,6 +529,7 @@ const Query = () => {
     preselectedProduct?.gsmValue ? String(preselectedProduct.gsmValue) : '180'
   )
   const [selectedSizes, setSelectedSizes] = useState(['M'])
+  //const [id,setId] = useState(null)
   const [colors, setColors] = useState(INITIAL_COLORS)
   const [selectedColorCodes, setSelectedColorCodes] = useState([INITIAL_COLORS[0].hex])
   const [customColorOpen, setCustomColorOpen] = useState(false)
@@ -578,6 +580,7 @@ const Query = () => {
     if (found) {
       setFabric(found.defaultFabric)
       setGsm(found.defaultGsm)
+      
     }
   }
 
@@ -617,6 +620,7 @@ const Query = () => {
         id: `${f.name}-${f.size}-${Date.now()}`,
         name: f.name,
         sizeKb: Math.max(1, Math.round(f.size / 1024)),
+        file: f, 
       })),
     ])
   }
@@ -639,7 +643,40 @@ const Query = () => {
       notes,
       filesCount: uploadedFiles.length,
     })
-    setToastMsg('Query prepared (frontend only — connect backend API later).')
+
+    callBackend()
+  }
+
+  const callBackend = async()=>{
+
+    const form = new FormData()
+    uploadedFiles.forEach((f)=>{
+      form.append("images",f.file);
+    })
+
+    form.append("product", product);
+    form.append("quantity", quantity);
+    form.append("fabric", fabric);
+    form.append("gsm", gsm);
+    form.append("selectedSizes", JSON.stringify(selectedSizes));
+    form.append("selectedColorCodes", JSON.stringify(selectedColorCodes));
+    form.append("customization", customization);
+    form.append("deliveryDate", deliveryDate);
+    form.append("notes", notes);
+    const selectedProduct = PRODUCT_OPTIONS.find((p) => p.name === product)
+    form.append("id", selectedProduct?.id ?? "")
+
+    setNotes("");
+    setUploadedFiles([])
+    
+
+    try{
+      const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/image/ref`,form,{withCredentials:true});
+      console.log(res);
+      setToastMsg("Query submitted successfully!")
+    }catch(err){
+      console.log(err)
+    }
   }
 
   return (
@@ -1250,11 +1287,7 @@ const Query = () => {
                     <span>Submit Query →</span>
                   </button>
 
-                  {submittedPreview && (
-                    <span className="text-xs text-emerald-400">
-                      Draft ready: {submittedPreview.quantity}× {submittedPreview.product} · Colors: {submittedPreview.colors.join(', ')} (Target: {submittedPreview.deliveryDate})
-                    </span>
-                  )}
+                  
                 </div>
               </form>
 
@@ -1326,7 +1359,7 @@ const Query = () => {
 
       {/* Subtle Frontend Toast */}
       {toastMsg && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-[#1E1E22] border border-white/[0.12] px-4 py-2.5 text-xs text-zinc-200 shadow-2xl">
+        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-[#5ef772] border border-white/[0.12] px-4 py-2.5 text-xs text-black-200 shadow-2xl">
           {toastMsg}
         </div>
       )}
