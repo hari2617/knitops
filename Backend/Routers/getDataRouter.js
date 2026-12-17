@@ -24,9 +24,10 @@ router.get('/queries',async(req,res)=>{
 
 
 router.get('/quotations',async(req,res)=>{
-    console.log("sending quo")
+    //console.log("sending quo")
     const token = req.cookies.token
     const decoded = jwt.decode(token)
+    //console.log(decoded)
 
     try{
         const quotations = await prisma.quotation.findMany({
@@ -42,7 +43,7 @@ router.get('/quotations',async(req,res)=>{
 
         quotations.filter((q)=>q.id===decoded.userId);
 
-        console.log(quotations);
+        //console.log(quotations);
 
         res.status(200).json({message:"Successfully fetched queries",data:quotations})
     }

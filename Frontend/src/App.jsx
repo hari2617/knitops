@@ -7,6 +7,7 @@ import MyQueries from './Pages/Customer/MyQueries'
 import ProductCatalog from './Pages/Customer/ProductCatalog'
 import Query from './Pages/Customer/Query'
 import Quotations from './Pages/Customer/Quotations'
+import AdvPayment from './Pages/Payment/AdvPayment'
 
 function App() {
   return (
@@ -21,6 +22,7 @@ function App() {
         <Route path="/customer/my-queries" element={<MyQueries />} />
         <Route path="/customer/quotations" element={<Quotations />} />
         <Route path="/customer/my-orders" element={<Myorders />} />
+        <Route path="C" element={<AdvPayment />} />
         <Route path="*" element={<Navigate to="/customer/dashboard" replace />} />
       </Routes>
     </BrowserRouter>

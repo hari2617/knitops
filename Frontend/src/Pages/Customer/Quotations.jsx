@@ -11,80 +11,6 @@ const NAV_ITEMS = [
   { id: 'my-orders', label: 'My Orders', path: '/customer/my-orders' },
 ]
 
-const INITIAL_QUOTATIONS = [
-  {
-    id: 'QT-2025-0125',
-    queryId: 'QRY-2025-0125',
-    submittedOn: 'Jan 10, 2026',
-    product: 'Cotton T-Shirt',
-    qtyLabel: 'Qty: 5,000 pcs • Sizes: S, M, L, XL',
-    requestedDelivery: 'Jan 20, 2026',
-    status: 'Response Received',
-    respondedAt: 'Jan 11, 2026 • 04:30 PM',
-    companyHeadline: 'We can fulfill your request!',
-    expectedDelivery: 'Jan 18, 2026',
-    deliveryNote: '(2 days earlier than requested)',
-    pricePerPiece: 195,
-    totalFormatted: '₹9,75,000',
-    thumbType: 'tee-white',
-    footerNote:
-      'If you accept, your quotation will be confirmed as an official manufacturing order.',
-  },
-  {
-    id: 'QT-2025-0124',
-    queryId: 'QRY-2025-0124',
-    submittedOn: 'Dec 01, 2025',
-    product: 'Polo T-Shirt',
-    qtyLabel: 'Qty: 2,000 pcs • Sizes: M, L, XL',
-    requestedDelivery: 'Jan 18, 2026',
-    status: 'Response Received',
-    respondedAt: 'Dec 03, 2025 • 11:15 AM',
-    companyHeadline: 'We can fulfill your request!',
-    expectedDelivery: 'Jan 17, 2026',
-    deliveryNote: '(1 day earlier than requested)',
-    pricePerPiece: 340,
-    totalFormatted: '₹6,80,000',
-    thumbType: 'polo-black',
-    footerNote:
-      'If you accept, your quotation will be confirmed as an official manufacturing order.',
-  },
-  {
-    id: 'QT-2025-0122',
-    queryId: 'QRY-2025-0122',
-    submittedOn: 'Nov 26, 2025',
-    product: 'Round Neck T-Shirt',
-    qtyLabel: 'Qty: 3,000 pcs • Sizes: S, M, L, XL',
-    requestedDelivery: 'Jan 17, 2026',
-    status: 'Response Received',
-    respondedAt: 'Nov 28, 2025 • 02:45 PM',
-    companyHeadline: 'We can fulfill your request!',
-    expectedDelivery: 'Jan 17, 2026',
-    deliveryNote: '(On requested date)',
-    pricePerPiece: 175,
-    totalFormatted: '₹5,25,000',
-    thumbType: 'tee-navy',
-    footerNote:
-      'If you accept, your quotation will be confirmed as an official manufacturing order.',
-  },
-  {
-    id: 'QT-2025-0121',
-    queryId: 'QRY-2025-0121',
-    submittedOn: 'Nov 22, 2025',
-    product: 'Sweatshirt',
-    qtyLabel: 'Qty: 1,500 pcs • Sizes: S, M, L',
-    requestedDelivery: 'Jan 22, 2026',
-    status: 'Accepted',
-    respondedAt: 'Nov 25, 2025 • 05:10 PM',
-    companyHeadline: 'Quotation accepted — Order #ORD-1021 confirmed',
-    expectedDelivery: 'Jan 20, 2026',
-    deliveryNote: '(2 days earlier than requested)',
-    pricePerPiece: 520,
-    totalFormatted: '₹7,80,000',
-    thumbType: 'sweatshirt-grey',
-    footerNote: 'Quotation confirmed. Production slot has been scheduled.',
-  },
-]
-
 function NavIcon({ id, active }) {
   const stroke = active ? '#FFFFFF' : '#8E8E95'
   switch (id) {
@@ -397,8 +323,10 @@ const Quotations = () => {
   const location = useLocation()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [quotations, setQuotations] = useState(INITIAL_QUOTATIONS)
-  const [expandedId, setExpandedId] = useState(INITIAL_QUOTATIONS[0].id)
+  const [quotations, setQuotations] = useState([])
+  const [expandedId, setExpandedId] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [actionLoadingId, setActionLoadingId] = useState(null)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [rejectTarget, setRejectTarget] = useState(null)
@@ -415,45 +343,74 @@ const Quotations = () => {
     setExpandedId((prev) => (prev === id ? null : id))
   }
 
-  const handleAcceptQuotation = (id) => {
-    setQuotations((prev) =>
-      prev.map((q) =>
-        q.id === id
-          ? {
-              ...q,
-              status: 'Accepted',
-              query: q.query ? { ...q.query, status: 'QUOTATION_ACCEPTED' } : q.query,
-              companyHeadline: 'Quotation accepted — Order confirmed!',
-              footerNote: 'Your order is confirmed and queued for production scheduling.',
-            }
-          : q
+  const handleAcceptQuotation = async (id) => {
+    if (actionLoadingId) return
+    setActionLoadingId(id)
+    try {
+      await axios.patch(
+        `${import.meta.env.VITE_BACKEND_URL}/update/status`,
+        { id },
+        { withCredentials: true }
       )
-    )
-    setToastMsg('Quotation accepted (frontend preview).')
+
+      setQuotations((prev) =>
+        prev.map((q) =>
+          q.id === id
+            ? {
+                ...q,
+                status: 'Accepted',
+                query: q.query ? { ...q.query, status: 'QUOTATION_ACCEPTED' } : q.query,
+                companyHeadline: 'Quotation accepted — Order confirmed!',
+                footerNote: 'Your order is confirmed and queued for production scheduling.',
+              }
+            : q
+        )
+      )
+      setToastMsg('Quotation accepted! Order confirmed.')
+    } catch (err) {
+      console.error(err)
+      setToastMsg(err.response?.data?.message || 'Failed to accept quotation.')
+    } finally {
+      setActionLoadingId(null)
+    }
   }
 
-  const handleConfirmReject = (e) => {
+  const handleConfirmReject = async (e) => {
     e.preventDefault()
-    if (!rejectTarget) return
+    if (!rejectTarget || actionLoadingId) return
     const targetId = rejectTarget.id
-    setQuotations((prev) =>
-      prev.map((q) =>
-        q.id === targetId
-          ? {
-              ...q,
-              status: 'Rejected',
-              query: q.query ? { ...q.query, status: 'QUOTATION_REJECTED' } : q.query,
-              companyHeadline: rejectReason.trim()
-                ? `Rejected: ${rejectReason.trim()}`
-                : 'Quotation declined by customer',
-              footerNote: 'You can submit a revised query anytime from Submit Query.',
-            }
-          : q
+    setActionLoadingId(targetId)
+    try {
+      await axios.patch(
+        `${import.meta.env.VITE_BACKEND_URL}/update/status/reject`,
+        { id: targetId, reason: rejectReason.trim() },
+        { withCredentials: true }
       )
-    )
-    setRejectTarget(null)
-    setRejectReason('')
-    setToastMsg('Quotation rejected (frontend preview).')
+
+      setQuotations((prev) =>
+        prev.map((q) =>
+          q.id === targetId
+            ? {
+                ...q,
+                status: 'Rejected',
+                query: q.query ? { ...q.query, status: 'QUOTATION_REJECTED' } : q.query,
+                companyHeadline: rejectReason.trim()
+                  ? `Rejected: ${rejectReason.trim()}`
+                  : 'Quotation declined by customer',
+                footerNote: 'You can submit a revised query anytime from Submit Query.',
+              }
+            : q
+        )
+      )
+      setRejectTarget(null)
+      setRejectReason('')
+      setToastMsg('Quotation rejected.')
+    } catch (err) {
+      console.error(err)
+      setToastMsg(err.response?.data?.message || 'Failed to reject quotation.')
+    } finally {
+      setActionLoadingId(null)
+    }
   }
 
   useEffect(() => {
@@ -462,16 +419,13 @@ const Quotations = () => {
         const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/data/quotations`, {
           withCredentials: true,
         })
-        if (Array.isArray(res.data?.data)) {
-          setQuotations(res.data.data)
-          if (res.data.data.length > 0) {
-            setExpandedId(res.data.data[0].id)
-          } else {
-            setExpandedId(null)
-          }
-        }
+        const fetched = Array.isArray(res.data?.data) ? res.data.data : []
+        setQuotations(fetched)
+        setExpandedId(fetched.length > 0 ? fetched[0].id : null)
       } catch (err) {
         console.log(err)
+      } finally {
+        setLoading(false)
       }
     }
 
@@ -694,7 +648,11 @@ const Quotations = () => {
 
           {/* Expandable Quotations List */}
           <div className="space-y-4">
-            {normalizedQuotations.length === 0 ? (
+            {loading ? (
+              <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-12 px-6 text-center">
+                <p className="text-sm text-zinc-400">Loading quotations...</p>
+              </div>
+            ) : normalizedQuotations.length === 0 ? (
               <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-12 px-6 text-center">
                 <p className="text-sm font-medium text-zinc-200">No quotations received yet</p>
                 <p className="text-xs text-zinc-400 mt-1">
@@ -881,18 +839,22 @@ const Quotations = () => {
                             <>
                               <button
                                 type="button"
+                                disabled={actionLoadingId === quote.id}
                                 onClick={() => handleAcceptQuotation(quote.id)}
-                                className="w-full py-2.5 px-5 rounded-xl bg-[#F4F4F5] hover:bg-white text-[#111113] text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg"
+                                className="w-full py-2.5 px-5 rounded-xl bg-[#F4F4F5] hover:bg-white disabled:opacity-60 disabled:cursor-not-allowed text-[#111113] text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg"
                               >
                                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                                   <path d="M20 6 9 17l-5-5" />
                                 </svg>
-                                <span>Accept Quotation</span>
+                                <span>
+                                  {actionLoadingId === quote.id ? 'Processing...' : 'Accept Quotation'}
+                                </span>
                               </button>
                               <button
                                 type="button"
+                                disabled={actionLoadingId === quote.id}
                                 onClick={() => setRejectTarget(quote)}
-                                className="w-full py-2.5 px-5 rounded-xl bg-[#1A1A1E] hover:bg-[#232329] border border-white/[0.12] text-zinc-200 text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                                className="w-full py-2.5 px-5 rounded-xl bg-[#1A1A1E] hover:bg-[#232329] disabled:opacity-60 disabled:cursor-not-allowed border border-white/[0.12] text-zinc-200 text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                               >
                                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                                   <path d="M18 6 6 18M6 6l12 12" />
@@ -982,9 +944,10 @@ const Quotations = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 cursor-pointer"
+                  disabled={actionLoadingId === rejectTarget.id}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  Confirm Reject
+                  {actionLoadingId === rejectTarget.id ? 'Rejecting...' : 'Confirm Reject'}
                 </button>
               </div>
             </form>
