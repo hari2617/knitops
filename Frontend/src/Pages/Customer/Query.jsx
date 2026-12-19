@@ -1,6 +1,7 @@
 import axios from 'axios'
 import React, { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import PolicySidebarLinks from '../About/PolicySidebarLinks'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -742,6 +743,7 @@ const Query = () => {
                 </button>
               )
             })}
+            <PolicySidebarLinks onNavigate={() => setMobileMenuOpen(false)} />
           </nav>
         </div>
 

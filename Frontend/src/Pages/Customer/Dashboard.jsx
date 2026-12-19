@@ -1,6 +1,7 @@
 import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation,useNavigate } from 'react-router-dom'
+import PolicySidebarLinks from '../About/PolicySidebarLinks'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -672,26 +673,26 @@ const Dashboard = () => {
   }
 
   const [authErr,setAuthErr] = useState(false);
-  useEffect(()=>{
-   const func = async()=>{
-     try{
-          const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/auth/check`, {withCredentials: true})
-          console.log(res)
-          setAuthErr(false);
-    }
-    catch(err){
-        if(err.status === 404){
-          navigate('/login');
-        }else{
-          setAuthErr(true)
-        }
-        console.log(err.status);
+  // useEffect(()=>{
+  //  const func = async()=>{
+  //    try{
+  //         const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/auth/check`, {withCredentials: true})
+  //         console.log(res)
+  //         setAuthErr(false);
+  //   }
+  //   catch(err){
+  //       if(err.status === 404){
+  //         navigate('/login');
+  //       }else{
+  //         setAuthErr(true)
+  //       }
+  //       console.log(err.status);
         
-    }
-   }
+  //   }
+  //  }
 
-   func()
-  },[])
+  //  func()
+  // },[])
 
 return (
   authErr ? (
@@ -764,6 +765,7 @@ return (
                 </button>
               )
             })}
+            <PolicySidebarLinks onNavigate={() => setMobileMenuOpen(false)} />
           </nav>
         </div>
 

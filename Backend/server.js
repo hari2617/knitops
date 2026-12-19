@@ -1,8 +1,11 @@
 import express from 'express'
+
 import AuthRouter from './Routers/AuthRouter.js'
 import ImageRouter from './Routers/imageRouter.js'
 import GetDataRouter from './Routers/getDataRouter.js'
+import PaymentRouter from './Routers/paymentRouter.js'
 import updateStatusRouter from './Routers/updateStatusRouter.js'
+
 import cors from 'cors'
 import dotenv from 'dotenv'
 import cookieParser from 'cookie-parser'
@@ -22,6 +25,7 @@ app.use('/auth',AuthRouter)
 app.use('/image',ImageRouter)
 app.use('/data',GetDataRouter)
 app.use('/update',updateStatusRouter)
+app.use('/payment',PaymentRouter)
 
 
 app.get('/',(req,res)=>{

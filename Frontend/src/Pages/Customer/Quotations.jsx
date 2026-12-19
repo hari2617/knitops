@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import axios from 'axios'
+import PolicySidebarLinks from '../About/PolicySidebarLinks'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -346,33 +347,34 @@ const Quotations = () => {
   const handleAcceptQuotation = async (id) => {
     if (actionLoadingId) return
     setActionLoadingId(id)
-    try {
-      await axios.patch(
-        `${import.meta.env.VITE_BACKEND_URL}/update/status`,
-        { id },
-        { withCredentials: true }
-      )
+    navigate(`/customer/advance/${id}`)
+  //   try {
+  //     await axios.patch(
+  //       `${import.meta.env.VITE_BACKEND_URL}/update/status`,
+  //       { id },
+  //       { withCredentials: true }
+  //     )
 
-      setQuotations((prev) =>
-        prev.map((q) =>
-          q.id === id
-            ? {
-                ...q,
-                status: 'Accepted',
-                query: q.query ? { ...q.query, status: 'QUOTATION_ACCEPTED' } : q.query,
-                companyHeadline: 'Quotation accepted — Order confirmed!',
-                footerNote: 'Your order is confirmed and queued for production scheduling.',
-              }
-            : q
-        )
-      )
-      setToastMsg('Quotation accepted! Order confirmed.')
-    } catch (err) {
-      console.error(err)
-      setToastMsg(err.response?.data?.message || 'Failed to accept quotation.')
-    } finally {
-      setActionLoadingId(null)
-    }
+  //     setQuotations((prev) =>
+  //       prev.map((q) =>
+  //         q.id === id
+  //           ? {
+  //               ...q,
+  //               status: 'Accepted',
+  //               query: q.query ? { ...q.query, status: 'QUOTATION_ACCEPTED' } : q.query,
+  //               companyHeadline: 'Quotation accepted — Order confirmed!',
+  //               footerNote: 'Your order is confirmed and queued for production scheduling.',
+  //             }
+  //           : q
+  //       )
+  //     )
+  //     setToastMsg('Quotation accepted! Order confirmed.')
+  //   } catch (err) {
+  //     console.error(err)
+  //     setToastMsg(err.response?.data?.message || 'Failed to accept quotation.')
+  //   } finally {
+  //     setActionLoadingId(null)
+  //   }
   }
 
   const handleConfirmReject = async (e) => {
@@ -490,6 +492,7 @@ const Quotations = () => {
                 </button>
               )
             })}
+            <PolicySidebarLinks onNavigate={() => setMobileMenuOpen(false)} />
           </nav>
         </div>
 

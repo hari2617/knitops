@@ -1,5 +1,8 @@
+import axios from 'axios'
 import React, { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import PolicySidebarLinks from '../About/PolicySidebarLinks'
+
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -28,21 +31,21 @@ const PAYMENT_METHODS = [
   },
 ]
 
-const DEFAULT_ORDER = {
-  productName: 'Cotton T-Shirt',
-  fabricAndGsm: '100% Cotton • 180 GSM',
-  category: 'T-Shirt',
-  quantityText: '1,000 pieces',
-  expectedDelivery: 'Jan 20, 2027',
-  quotationId: 'QTN-2026-1042',
-  totalAmount: 250000,
-  advanceAmount: 75000,
-}
-
 function formatINR(amount) {
   const num = Number(amount)
   if (Number.isNaN(num)) return '₹0'
   return `₹${num.toLocaleString('en-IN')}`
+}
+
+function formatDeliveryDate(value) {
+  if (!value) return '—'
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return String(value)
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
 }
 
 function NavIcon({ id, active }) {
@@ -194,12 +197,11 @@ function PaymentRightBadges({ id }) {
 const AdvPayment = () => {
   const navigate = useNavigate()
   const location = useLocation()
+  const { id } = useParams()
 
-  const orderData = location.state?.order || DEFAULT_ORDER
-  const totalAmount = Number(orderData.totalAmount ?? DEFAULT_ORDER.totalAmount)
-  const advanceAmount = Number(orderData.advanceAmount ?? DEFAULT_ORDER.advanceAmount)
-  const remainingBalance = Math.max(0, totalAmount - advanceAmount)
-
+  const [orderData, setOrderData] = useState(null)
+  const [loading, setLoading] = useState(Boolean(id))
+  const [fetchError, setFetchError] = useState(id ? '' : 'Missing quotation id.')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [selectedMethod, setSelectedMethod] = useState('upi')
   const [paymentConfirmed, setPaymentConfirmed] = useState(false)
@@ -207,11 +209,49 @@ const AdvPayment = () => {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
 
+  const totalAmount = Number(orderData?.totalAmount ?? 0)
+  const advanceAmount = Number(orderData?.advanceAmount ?? 0)
+  const remainingBalance = Number(
+    orderData?.remainingBalance ?? Math.max(0, totalAmount - advanceAmount)
+  )
+
   useEffect(() => {
     if (!toastMsg) return undefined
     const timer = setTimeout(() => setToastMsg(''), 3200)
     return () => clearTimeout(timer)
   }, [toastMsg])
+
+  useEffect(() => {
+    if (!id) return undefined
+
+    let cancelled = false
+    const fetchPreprocess = async () => {
+      try {
+        const res = await axios.get(
+          `${import.meta.env.VITE_BACKEND_URL}/payment/advpreprocess/${id}`,
+          { withCredentials: true }
+        )
+        if (!cancelled) {
+          setOrderData(res.data?.data || null)
+          setFetchError('')
+        }
+      } catch (err) {
+        if (cancelled) return
+        if (err.response?.status === 401) {
+          navigate('/login')
+          return
+        }
+        setFetchError(err.response?.data?.message || 'Failed to load quotation payment details.')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    fetchPreprocess()
+    return () => {
+      cancelled = true
+    }
+  }, [id, navigate])
 
   const handleProceedToPay = () => {
     setPaymentConfirmed(true)
@@ -270,6 +310,7 @@ const AdvPayment = () => {
                 </button>
               )
             })}
+            <PolicySidebarLinks onNavigate={() => setMobileMenuOpen(false)} />
           </nav>
         </div>
 
@@ -350,7 +391,9 @@ const AdvPayment = () => {
                 <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
                 <div className="space-y-2 text-xs text-zinc-400">
                   <div className="p-2 rounded-lg bg-white/[0.03]">
-                    Quotation {orderData.quotationId} accepted. Complete advance payment.
+                    {orderData?.queryCode
+                      ? `Quotation for ${orderData.queryCode} ready for 30% advance payment.`
+                      : 'Complete advance payment to confirm your order.'}
                   </div>
                 </div>
               </div>
@@ -418,6 +461,25 @@ const AdvPayment = () => {
             </p>
           </div>
 
+          {loading ? (
+            <div className="rounded-2xl bg-[#151517] border border-white/[0.08] py-16 px-6 text-center">
+              <p className="text-sm text-zinc-400">Calculating advance payment details...</p>
+            </div>
+          ) : fetchError || !orderData ? (
+            <div className="rounded-2xl bg-[#151517] border border-white/[0.08] py-14 px-6 text-center space-y-3">
+              <p className="text-sm font-medium text-rose-300">
+                {fetchError || 'Unable to load payment details.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/customer/quotations')}
+                className="px-4 py-2 rounded-xl bg-[#202024] hover:bg-[#2A2A30] border border-white/[0.1] text-xs font-medium text-zinc-200 cursor-pointer"
+              >
+                ← Back to Quotations
+              </button>
+            </div>
+          ) : (
+            <>
           {/* 3-Step Horizontal Progress Indicator */}
           <div className="flex items-center justify-center gap-3 sm:gap-5 py-1 flex-wrap">
             {/* Step 1 */}
@@ -529,14 +591,14 @@ const AdvPayment = () => {
                           <rect x="3" y="4" width="18" height="17" rx="2" />
                           <path d="M8 2v4M16 2v4M3 10h18" />
                         </svg>
-                        <span>{orderData.expectedDelivery}</span>
+                        <span>{formatDeliveryDate(orderData.expectedDelivery)}</span>
                       </div>
                     </div>
 
                     <div className="border-l border-white/[0.07] pl-4">
-                      <div className="text-[11.5px] text-zinc-400">Quotation ID</div>
-                      <div className="text-[13.5px] font-semibold text-white mt-1 font-mono">
-                        {orderData.quotationId}
+                      <div className="text-[11.5px] text-zinc-400">Query ID</div>
+                      <div className="text-[13.5px] font-semibold text-white mt-1 font-mono truncate">
+                        {orderData.queryCode || orderData.quotationId}
                       </div>
                     </div>
                   </div>
@@ -687,6 +749,8 @@ const AdvPayment = () => {
               </div>
             </aside>
           </div>
+            </>
+          )}
         </main>
       </div>
 
