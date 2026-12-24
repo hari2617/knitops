@@ -12,99 +12,6 @@ const NAV_ITEMS = [
   { id: 'my-orders', label: 'My Orders', path: '/customer/my-orders' },
 ]
 
-const INITIAL_QUERIES = [
-  {
-    id: 'QRY-2025-0125',
-    product: 'Cotton T-Shirt',
-    specs: '180 GSM • White',
-    fabric: '100% Cotton',
-    gsm: '180 GSM',
-    color: 'White',
-    colorHex: '#F4F4F5',
-    sizes: ['S', 'M', 'L', 'XL'],
-    quantity: '5,000 pcs',
-    rawQuantity: 5000,
-    requestedDelivery: 'Jan 20, 2026',
-    status: 'Quotation Pending',
-    updatedOn: 'Dec 5, 2025',
-    customization: 'Yes - Logo Printing',
-    notes: 'Packed in individual polybags with size stickers.',
-    thumbType: 'tee-white',
-  },
-  {
-    id: 'QRY-2025-0124',
-    product: 'Polo T-Shirt',
-    specs: '220 GSM • Black',
-    fabric: '100% Cotton Piqué',
-    gsm: '220 GSM',
-    color: 'Black',
-    colorHex: '#18181B',
-    sizes: ['M', 'L', 'XL'],
-    quantity: '2,000 pcs',
-    rawQuantity: 2000,
-    requestedDelivery: 'Jan 18, 2026',
-    status: 'Quotation Received',
-    updatedOn: 'Dec 3, 2025',
-    customization: 'Yes - Embroidery',
-    notes: 'Left chest tonal embroidery, 2-button placket.',
-    thumbType: 'polo-black',
-  },
-  {
-    id: 'QRY-2025-0123',
-    product: 'Hoodie',
-    specs: '300 GSM • Maroon',
-    fabric: 'Cotton Blend Fleece',
-    gsm: '300 GSM',
-    color: 'Maroon',
-    colorHex: '#5B1A24',
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    quantity: '1,000 pcs',
-    rawQuantity: 1000,
-    requestedDelivery: 'Jan 25, 2026',
-    status: 'Under Review',
-    updatedOn: 'Dec 1, 2025',
-    customization: 'Yes - Screen Printing',
-    notes: 'Brushed interior fleece with matching drawstrings.',
-    thumbType: 'hoodie-maroon',
-  },
-  {
-    id: 'QRY-2025-0122',
-    product: 'Round Neck T-Shirt',
-    specs: '160 GSM • Navy Blue',
-    fabric: '100% Combed Cotton',
-    gsm: '160 GSM',
-    color: 'Navy Blue',
-    colorHex: '#1D2948',
-    sizes: ['S', 'M', 'L', 'XL'],
-    quantity: '3,000 pcs',
-    rawQuantity: 3000,
-    requestedDelivery: 'Jan 17, 2026',
-    status: 'Quotation Received',
-    updatedOn: 'Nov 28, 2025',
-    customization: 'No Customization',
-    notes: 'Pre-shrunk bio-washed fabric finish.',
-    thumbType: 'tee-navy',
-  },
-  {
-    id: 'QRY-2025-0121',
-    product: 'Sweatshirt',
-    specs: '280 GSM • Grey',
-    fabric: 'Cotton Blend French Terry',
-    gsm: '280 GSM',
-    color: 'Grey',
-    colorHex: '#9CA3AF',
-    sizes: ['S', 'M', 'L'],
-    quantity: '1,500 pcs',
-    rawQuantity: 1500,
-    requestedDelivery: 'Jan 22, 2026',
-    status: 'Converted to Order',
-    updatedOn: 'Nov 25, 2025',
-    customization: 'Yes - Custom Woven Label',
-    notes: 'Converted to Order #ORD-1021.',
-    thumbType: 'sweatshirt-grey',
-  },
-]
-
 function NavIcon({ id, active }) {
   const stroke = active ? '#FFFFFF' : '#8E8E95'
   switch (id) {
@@ -386,7 +293,8 @@ const MyQueries = () => {
   const location = useLocation()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [queries, setQueries] = useState(INITIAL_QUERIES)
+  const [queries, setQueries] = useState([])
+  const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('All')
   const [selectedQuery, setSelectedQuery] = useState(null)
   const [openMenuId, setOpenMenuId] = useState(null)
@@ -450,16 +358,20 @@ const MyQueries = () => {
         const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/data/queries`, {
           withCredentials: true,
         })
-        if (Array.isArray(res.data?.data)) {
-          setQueries(res.data.data)
-        }
+        setQueries(Array.isArray(res.data?.data) ? res.data.data : [])
       } catch (err) {
         console.log(err)
+        setQueries([])
+        if (err.response?.status === 401) {
+          navigate('/login')
+        }
+      } finally {
+        setLoading(false)
       }
     }
 
     fetchQueries()
-  }, [])
+  }, [navigate])
 
   return (
     <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans antialiased selection:bg-zinc-700 selection:text-white">
@@ -784,10 +696,18 @@ const MyQueries = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06]">
-                  {filteredQueries.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={7} className="py-10 text-center text-xs text-zinc-400">
+                        Loading queries...
+                      </td>
+                    </tr>
+                  ) : filteredQueries.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-10 text-center text-xs text-zinc-500">
-                        No queries match this filter.
+                        {normalizedQueries.length === 0
+                          ? 'No queries found.'
+                          : 'No queries match this filter.'}
                       </td>
                     </tr>
                   ) : (

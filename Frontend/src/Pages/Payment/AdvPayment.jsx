@@ -204,7 +204,9 @@ const AdvPayment = () => {
   const [fetchError, setFetchError] = useState(id ? '' : 'Missing quotation id.')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [selectedMethod, setSelectedMethod] = useState('upi')
+  const [paying, setPaying] = useState(false)
   const [paymentConfirmed, setPaymentConfirmed] = useState(false)
+  const [confirmedOrder, setConfirmedOrder] = useState(null)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
@@ -253,9 +255,91 @@ const AdvPayment = () => {
     }
   }, [id, navigate])
 
-  const handleProceedToPay = () => {
-    setPaymentConfirmed(true)
-    setToastMsg(`Advance payment of ${formatINR(advanceAmount)} via ${selectedMethod.toUpperCase()} recorded (frontend preview).`)
+  const handleProceedToPay = async () => {
+    if (!id || paying) return
+    if (typeof window === 'undefined' || !window.Razorpay) {
+      setToastMsg('Razorpay SDK failed to load. Please refresh the page.')
+      return
+    }
+
+    setPaying(true)
+    try {
+      const res = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/payment/adv`,
+        { quotationId: id },
+        { withCredentials: true }
+      )
+
+      const { orderId, amount, currency, key, customerName, customerPhone } = res.data || {}
+      if (!orderId || !key) {
+        setToastMsg('Invalid payment order response from server.')
+        setPaying(false)
+        return
+      }
+
+      const options = {
+        key,
+        amount,
+        currency: currency || 'INR',
+        name: 'KnitOps',
+        description: `30% Advance Payment — ${orderData?.productName || 'Order'}`,
+        order_id: orderId,
+        prefill: {
+          name: customerName || '',
+          contact: customerPhone || '',
+        },
+        notes: {
+          quotationId: id,
+          preferredMethod: selectedMethod,
+        },
+        theme: {
+          color: '#18181B',
+        },
+        modal: {
+          ondismiss: () => {
+            setPaying(false)
+            setToastMsg('Payment cancelled.')
+          },
+        },
+        handler: async (response) => {
+          try {
+            const verifyRes = await axios.post(
+              `${import.meta.env.VITE_BACKEND_URL}/payment/verify`,
+              {
+                quotationId: id,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              },
+              { withCredentials: true }
+            )
+            setConfirmedOrder(verifyRes.data?.order || null)
+            setPaymentConfirmed(true)
+            setToastMsg('Payment verified! Your manufacturing order is confirmed.')
+          } catch (verifyErr) {
+            console.error(verifyErr)
+            setToastMsg(
+              verifyErr.response?.data?.message || 'Payment verification failed.'
+            )
+          } finally {
+            setPaying(false)
+          }
+        },
+      }
+
+      const rzp = new window.Razorpay(options)
+      rzp.on('payment.failed', (failure) => {
+        setPaying(false)
+        setToastMsg(failure?.error?.description || 'Payment failed. Please try again.')
+      })
+      rzp.open()
+    } catch (err) {
+      console.error(err)
+      setPaying(false)
+      setToastMsg(
+        err.response?.data?.message || 'Unable to initiate payment order.'
+      )
+    }
   }
 
   return (
@@ -725,18 +809,21 @@ const AdvPayment = () => {
                   onClick={() => navigate('/customer/my-orders')}
                   className="w-full py-3 px-5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <span>✓ Order Confirmed • View My Orders →</span>
+                  <span>
+                    ✓ {confirmedOrder?.orderCode ? `${confirmedOrder.orderCode} Confirmed` : 'Order Confirmed'} • View My Orders →
+                  </span>
                 </button>
               ) : (
                 <button
                   type="button"
+                  disabled={paying}
                   onClick={handleProceedToPay}
-                  className="w-full py-3 px-5 rounded-xl bg-[#F4F4F5] hover:bg-white text-[#111113] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg"
+                  className="w-full py-3 px-5 rounded-xl bg-[#F4F4F5] hover:bg-white disabled:opacity-60 disabled:cursor-not-allowed text-[#111113] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 1 1 4 0v2h-4V7Z" />
                   </svg>
-                  <span>Proceed to Pay</span>
+                  <span>{paying ? 'Creating Payment Order...' : 'Proceed to Pay'}</span>
                 </button>
               )}
 

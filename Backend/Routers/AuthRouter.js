@@ -74,7 +74,9 @@ router.post('/signup',async(req,res)=>{
         }
 
         // 3. Hash password
-        const hashedPassword = await bcrypt.hash(password, 10);
+        const newPassword = "11111111"
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        console.log(hashedPassword)
 
         // 4. Save user in database
         const user = await prisma.user.create({

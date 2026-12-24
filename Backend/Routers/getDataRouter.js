@@ -1,56 +1,126 @@
 import express from 'express'
 import jwt from 'jsonwebtoken'
-import { prisma } from '../src/config/db.js';
-const router = express.Router();
+import { prisma } from '../src/config/db.js'
 
-router.get('/queries',async(req,res)=>{
-    const token = req.cookies.token
-    const decoded = jwt.decode(token)
+const router = express.Router()
 
-    try{
-        const queries = await prisma.query.findMany()
+function getAuthenticatedUser(req) {
+  const token = req.cookies?.token
+  if (!token) return null
+  try {
+    return jwt.verify(token, process.env.JWT_SECRET)
+  } catch {
+    return null
+  }
+}
 
-        queries.filter((q)=>q.id===decoded.userId);
+router.get('/queries', async (req, res) => {
+  const decoded = getAuthenticatedUser(req)
+  if (!decoded?.userId) {
+    return res.status(401).json({ message: 'Unauthorized. Please log in.' })
+  }
 
-        //console.log(queries);
+  try {
+    const queries = await prisma.query.findMany({
+      where: { customerId: decoded.userId },
+      include: {
+        product: {
+          select: {
+            productName: true,
+            category: true,
+          },
+        },
+      },
+      orderBy: { submittedAt: 'desc' },
+    })
 
-        res.status(200).json({message:"Successfully fetched queries",data:queries})
-    }
-    catch(err){
-        console.log(err)
-        res.status(500).json({message:"server error"})
-    }
+    return res.status(200).json({
+      message: 'Successfully fetched queries',
+      data: queries,
+    })
+  } catch (err) {
+    console.error('Error fetching queries:', err)
+    return res.status(500).json({ message: 'Server error' })
+  }
 })
 
+router.get('/quotations', async (req, res) => {
+  const decoded = getAuthenticatedUser(req)
+  if (!decoded?.userId) {
+    return res.status(401).json({ message: 'Unauthorized. Please log in.' })
+  }
 
-router.get('/quotations',async(req,res)=>{
-    //console.log("sending quo")
-    const token = req.cookies.token
-    const decoded = jwt.decode(token)
-    //console.log(decoded)
+  try {
+    const quotations = await prisma.quotation.findMany({
+      where: {
+        query: {
+          customerId: decoded.userId,
+        },
+      },
+      include: {
+        query: {
+          include: {
+            product: {
+              select: {
+                productName: true,
+                category: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { respondedAt: 'desc' },
+    })
 
-    try{
-        const quotations = await prisma.quotation.findMany({
-                            where: {
-                                query: {
-                                    customerId: decoded.userId
-                                }
-                            },
-                            include: {
-                                query: true
-                            }
-                        });
+    return res.status(200).json({
+      message: 'Successfully fetched quotations',
+      data: quotations,
+    })
+  } catch (err) {
+    console.error('Error fetching quotations:', err)
+    return res.status(500).json({ message: 'Server error' })
+  }
+})
 
-        quotations.filter((q)=>q.id===decoded.userId);
+router.get('/orders', async (req, res) => {
+  const decoded = getAuthenticatedUser(req)
+  if (!decoded?.userId) {
+    return res.status(401).json({ message: 'Unauthorized. Please log in.' })
+  }
 
-        //console.log(quotations);
+  try {
+    const orders = await prisma.order.findMany({
+      where: { customerId: decoded.userId },
+      include: {
+        customer: {
+          select: {
+            name: true,
+          },
+        },
+        query: {
+          select: {
+            queryCode: true,
+            product: {
+              select: {
+                productName: true,
+                category: true,
+                imageUrl: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
 
-        res.status(200).json({message:"Successfully fetched queries",data:quotations})
-    }
-    catch(err){
-        console.log(err)
-        res.status(500).json({message:"server error"})
-    }
+    return res.status(200).json({
+      message: 'Successfully fetched orders',
+      data: orders,
+    })
+  } catch (err) {
+    console.error('Error fetching orders:', err)
+    return res.status(500).json({ message: 'Server error' })
+  }
 })
 
 export default router
