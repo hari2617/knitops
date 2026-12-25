@@ -123,4 +123,123 @@ router.get('/orders', async (req, res) => {
   }
 })
 
+router.get('/dashboard', async (req, res) => {
+  const decoded = getAuthenticatedUser(req)
+  if (!decoded?.userId) {
+    return res.status(401).json({ message: 'Unauthorized. Please log in.' })
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: {
+        id: true,
+        name: true,
+        phoneNumber: true,
+        type: true,
+        customerProfile: {
+          select: {
+            customerType: true,
+          },
+        },
+      },
+    })
+
+    if (!user) {
+      return res.status(401).json({ message: 'User account not found.' })
+    }
+
+    if (user.type === 'COMPANY') {
+      return res.status(403).json({ message: 'Access denied for company accounts.' })
+    }
+
+    const [queries, quotations, orders] = await Promise.all([
+      prisma.query.findMany({
+        where: { customerId: decoded.userId },
+        select: {
+          id: true,
+          queryCode: true,
+          status: true,
+          quantity: true,
+          submittedAt: true,
+          updatedAt: true,
+          product: {
+            select: {
+              productName: true,
+              category: true,
+            },
+          },
+        },
+        orderBy: { submittedAt: 'desc' },
+      }),
+      prisma.quotation.findMany({
+        where: {
+          query: {
+            customerId: decoded.userId,
+          },
+        },
+        select: {
+          id: true,
+          respondedAt: true,
+          totalQuotedPrice: true,
+          expectedDeliveryDate: true,
+          query: {
+            select: {
+              queryCode: true,
+              status: true,
+              product: {
+                select: {
+                  productName: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: { respondedAt: 'desc' },
+      }),
+      prisma.order.findMany({
+        where: { customerId: decoded.userId },
+        select: {
+          id: true,
+          orderCode: true,
+          status: true,
+          productName: true,
+          quantity: true,
+          totalAmount: true,
+          expectedDeliveryDate: true,
+          shippedAt: true,
+          deliveredAt: true,
+          createdAt: true,
+          updatedAt: true,
+          query: {
+            select: {
+              queryCode: true,
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ])
+
+    return res.status(200).json({
+      message: 'Successfully fetched dashboard data',
+      data: {
+        user: {
+          id: user.id,
+          name: user.name,
+          phoneNumber: user.phoneNumber,
+          type: user.type,
+          customerType: user.customerProfile?.customerType || 'INDIVIDUAL',
+        },
+        queries,
+        quotations,
+        orders,
+      },
+    })
+  } catch (err) {
+    console.error('Error fetching dashboard data:', err)
+    return res.status(500).json({ message: 'Server error' })
+  }
+})
+
 export default router

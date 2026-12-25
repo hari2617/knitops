@@ -107,22 +107,28 @@ router.post('/signup',async(req,res)=>{
     }
 })
 
-router.get('/check',(req,res)=>{
-    const token = req.cookies.token;
+router.get('/check', (req, res) => {
+  const token = req.cookies?.token
 
+  if (!token) {
+    return res.status(404).json({ message: 'User should login first' })
+  }
 
-    if(!token){
-        res.status(404).json({message:"User should login first"})
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET)
+    if (decoded?.type === 'COMPANY') {
+      return res.status(403).json({ message: 'No access' })
     }
 
-    const  decoded = jwt.decode(token);
-    console.log(decoded)
-    if(decoded.type==="COMPANY"){
-        return res.status(400).json({message:"No access"})
-    }
-
-    return res.status(200).json({message:"authorised person"})
+    return res.status(200).json({ message: 'authorised person' })
+  } catch {
+    return res.status(401).json({ message: 'Invalid or expired session' })
+  }
 })
 
+router.post('/logout', (req, res) => {
+  res.clearCookie('token', { httpOnly: true })
+  return res.status(200).json({ message: 'Logged out successfully' })
+})
 
 export default router

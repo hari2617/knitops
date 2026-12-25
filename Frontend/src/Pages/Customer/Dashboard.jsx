@@ -1,6 +1,6 @@
 import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation,useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import PolicySidebarLinks from '../About/PolicySidebarLinks'
 
 const NAV_ITEMS = [
@@ -12,178 +12,106 @@ const NAV_ITEMS = [
   { id: 'my-orders', label: 'My Orders', path: '/customer/my-orders' },
 ]
 
-const KPI_DATA = {
-  'Last 6 Months': [
-    {
-      id: 'queries',
-      label: 'Total Queries',
-      value: 8,
-      change: '+14%',
-      points: [18, 26, 22, 34, 28, 42],
-    },
-    {
-      id: 'quotations',
-      label: 'Quotations Received',
-      value: 6,
-      change: '+20%',
-      points: [14, 24, 20, 32, 29, 44],
-    },
-    {
-      id: 'active',
-      label: 'Active Orders',
-      value: 4,
-      change: '+33%',
-      points: [16, 22, 20, 30, 26, 41],
-    },
-    {
-      id: 'delivered',
-      label: 'Delivered Orders',
-      value: 7,
-      change: '-17%',
-      points: [15, 21, 19, 31, 25, 42],
-    },
-  ],
-  'Last 3 Months': [
-    {
-      id: 'queries',
-      label: 'Total Queries',
-      value: 5,
-      change: '+11%',
-      points: [20, 29, 25, 34, 30, 40],
-    },
-    {
-      id: 'quotations',
-      label: 'Quotations Received',
-      value: 4,
-      change: '+16%',
-      points: [18, 25, 22, 30, 28, 39],
-    },
-    {
-      id: 'active',
-      label: 'Active Orders',
-      value: 4,
-      change: '+33%',
-      points: [16, 22, 20, 30, 26, 41],
-    },
-    {
-      id: 'delivered',
-      label: 'Delivered Orders',
-      value: 4,
-      change: '+14%',
-      points: [14, 19, 24, 28, 31, 38],
-    },
-  ],
-  'Last 12 Months': [
-    {
-      id: 'queries',
-      label: 'Total Queries',
-      value: 19,
-      change: '+28%',
-      points: [12, 20, 26, 24, 35, 44],
-    },
-    {
-      id: 'quotations',
-      label: 'Quotations Received',
-      value: 15,
-      change: '+25%',
-      points: [10, 18, 25, 29, 34, 43],
-    },
-    {
-      id: 'active',
-      label: 'Active Orders',
-      value: 4,
-      change: '+33%',
-      points: [16, 22, 20, 30, 26, 41],
-    },
-    {
-      id: 'delivered',
-      label: 'Delivered Orders',
-      value: 14,
-      change: '-22%',
-      points: [14, 22, 24, 32, 36, 44],
-    },
-  ],
+const GLOBAL_PERIOD_MONTHS = {
+  'Last 3 Months': 3,
+  'Last 6 Months': 6,
+  'Last 12 Months': 12,
 }
 
-const TREND_SERIES = {
-  '6 Months': [
-    { month: 'Oct', orders: 2.8, delivered: 1.8 },
-    { month: 'Nov', orders: 5.5, delivered: 4.4 },
-    { month: 'Dec', orders: 4.8, delivered: 3.5 },
-    { month: 'Jan', orders: 7.2, delivered: 5.9 },
-    { month: 'Feb', orders: 5.5, delivered: 4.1 },
-    { month: 'Mar', orders: 8.8, delivered: 7.3 },
-  ],
-  '3 Months': [
-    { month: 'Jan', orders: 7.2, delivered: 5.9 },
-    { month: 'Feb', orders: 5.5, delivered: 4.1 },
-    { month: 'Mar', orders: 8.8, delivered: 7.3 },
-  ],
-  '12 Months': [
-    { month: 'May', orders: 2.1, delivered: 1.5 },
-    { month: 'Jul', orders: 3.8, delivered: 2.9 },
-    { month: 'Sep', orders: 4.6, delivered: 3.7 },
-    { month: 'Nov', orders: 5.5, delivered: 4.4 },
-    { month: 'Jan', orders: 7.2, delivered: 5.9 },
-    { month: 'Mar', orders: 8.8, delivered: 7.3 },
-  ],
+const CHART_PERIOD_MONTHS = {
+  '3 Months': 3,
+  '6 Months': 6,
+  '12 Months': 12,
 }
 
-const ORDER_STATUS_SEGMENTS = [
-  { label: 'In Production', count: 1, color: '#D4D4D8', dotColor: '#D4D4D8' },
-  { label: 'Quality Check', count: 1, color: '#71717A', dotColor: '#A1A1AA' },
-  { label: 'Dispatch', count: 1, color: '#52525B', dotColor: '#E4E4E7' },
-  { label: 'Pending', count: 1, color: '#A1A1AA', dotColor: '#71717A' },
-]
+const ACTIVE_ORDER_STATUSES = new Set([
+  'ORDER_CONFIRMED',
+  'IN_PRODUCTION',
+  'QUALITY_CHECK',
+  'SHIPPED',
+])
 
-const RECENT_ACTIVITY = [
-  {
-    id: 'act-1',
-    text: 'Your query #Q-1045 has been approved',
-    time: 'Today, 10:24 AM',
-    type: 'dot',
-    dotClass: 'bg-zinc-300',
-  },
-  {
-    id: 'act-2',
-    text: 'Quotation #QT-1032 is ready',
-    time: 'Today, 09:30 AM',
-    type: 'dot',
-    dotClass: 'bg-zinc-500',
-  },
-  {
-    id: 'act-3',
-    text: 'Order #ORD-1021 has been confirmed',
-    time: 'Yesterday, 06:15 PM',
-    type: 'dot',
-    dotClass: 'bg-zinc-300',
-  },
-  {
-    id: 'act-4',
-    text: 'Shipment #SHP-1008 is on the way',
-    time: 'Mar 14, 2025',
-    type: 'truck',
-  },
-]
+function getMonthRangeBuckets(monthsCount, anchorDate = new Date()) {
+  const buckets = []
+  const endYear = anchorDate.getFullYear()
+  const endMonth = anchorDate.getMonth()
+  for (let i = monthsCount - 1; i >= 0; i -= 1) {
+    const d = new Date(endYear, endMonth - i, 1)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const label = d.toLocaleDateString('en-US', { month: 'short' })
+    buckets.push({
+      key,
+      month: label,
+      year: d.getFullYear(),
+      monthIdx: d.getMonth(),
+      orders: 0,
+      delivered: 0,
+    })
+  }
+  return buckets
+}
 
-const UPCOMING_DELIVERIES = [
-  {
-    id: 'ORD-1023',
-    due: 'Mar 20, 2025',
-    status: 'On Track',
-  },
-  {
-    id: 'ORD-1024',
-    due: 'Mar 22, 2025',
-    status: 'On Track',
-  },
-  {
-    id: 'ORD-1025',
-    due: 'Mar 25, 2025',
-    status: 'At Risk',
-    hasArrow: true,
-  },
-]
+function getMonthKey(dateInput) {
+  if (!dateInput) return null
+  const d = new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return null
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+function formatActivityTime(dateInput) {
+  if (!dateInput) return '—'
+  const d = new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return '—'
+
+  const now = new Date()
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const startOfTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const diffDays = Math.round((startOfToday - startOfTarget) / (1000 * 60 * 60 * 24))
+
+  const timeStr = d.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+
+  if (diffDays === 0) return `Today, ${timeStr}`
+  if (diffDays === 1) return `Yesterday, ${timeStr}`
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
+function formatShortDate(dateInput) {
+  if (!dateInput) return '—'
+  const d = new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
+function computePeriodChange(currentCount, previousCount) {
+  if (previousCount === 0) {
+    if (currentCount === 0) {
+      return { text: '0%', tone: 'neutral', arrow: '•' }
+    }
+    return { text: `+${currentCount} new`, tone: 'up', arrow: '↑' }
+  }
+  const pct = Math.round(((currentCount - previousCount) / previousCount) * 100)
+  if (pct > 0) return { text: `+${pct}%`, tone: 'up', arrow: '↑' }
+  if (pct < 0) return { text: `${pct}%`, tone: 'down', arrow: '↓' }
+  return { text: '0%', tone: 'neutral', arrow: '•' }
+}
+
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'U'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+}
 
 function NavIcon({ id, active }) {
   const stroke = active ? '#FFFFFF' : '#8E8E95'
@@ -284,11 +212,9 @@ function FoldedKnitwearGraphic() {
       </defs>
 
       <rect width="220" height="96" fill="url(#bgShade)" />
-      {/* Subtle studio drapery lines */}
       <path d="M0 18 Q55 30 90 96" fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="1.2" />
       <path d="M18 0 Q65 28 115 96" fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="1" />
 
-      {/* Folded stack of knitwear */}
       <path d="M52 67 Q112 58 176 66 L179 84 Q112 91 49 82 Z" fill="url(#sweaterBot)" />
       <path d="M52 67 Q112 58 176 66 L179 84 Q112 91 49 82 Z" fill="url(#knitWeave)" />
 
@@ -298,7 +224,6 @@ function FoldedKnitwearGraphic() {
       <path d="M57 38 Q112 29 170 37 L173 52 Q112 59 54 51 Z" fill="url(#sweaterMid1)" />
       <path d="M57 38 Q112 29 170 37 L173 52 Q112 59 54 51 Z" fill="url(#knitWeave)" />
 
-      {/* Top folded sweater */}
       <path d="M64 22 Q112 13 162 21 Q171 23 170 37 Q112 44 57 38 Q56 25 64 22 Z" fill="url(#sweaterTop)" />
       <path d="M64 22 Q112 13 162 21 Q171 23 170 37 Q112 44 57 38 Q56 25 64 22 Z" fill="url(#knitWeave)" />
       <path d="M66 23 Q114 16 159 22" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
@@ -312,15 +237,19 @@ function FoldedKnitwearGraphic() {
 }
 
 function Sparkline({ points, id }) {
+  const safePoints = points.length >= 2 ? points : [0, ...(points.length ? points : [0])]
   const width = 68
   const height = 28
-  const max = Math.max(...points)
-  const min = Math.min(...points)
+  const max = Math.max(...safePoints)
+  const min = Math.min(...safePoints)
+  const isFlatZero = max === 0 && min === 0
   const range = max - min || 1
 
-  const coords = points.map((val, idx) => {
-    const x = (idx / (points.length - 1)) * (width - 4) + 2
-    const y = height - ((val - min) / range) * (height - 8) - 4
+  const coords = safePoints.map((val, idx) => {
+    const x = (idx / (safePoints.length - 1)) * (width - 4) + 2
+    const y = isFlatZero
+      ? height - 4
+      : height - ((val - min) / range) * (height - 8) - 4
     return { x, y }
   })
 
@@ -358,26 +287,46 @@ function OrderDeliveryChart({ series }) {
   const padBottom = 30
   const plotW = svgWidth - padLeft - padRight
   const plotH = svgHeight - padTop - padBottom
-  const yTicks = [10, 8, 6, 4, 2, 0]
+
+  const maxDataVal = Math.max(0, ...series.flatMap((d) => [d.orders, d.delivered]))
+  const yMax = maxDataVal <= 5 ? 5 : Math.ceil(maxDataVal / 5) * 5
+  const step = yMax / 5
+  const yTicks = [yMax, yMax - step, yMax - step * 2, yMax - step * 3, yMax - step * 4, 0]
 
   const getX = (idx) => {
-    if (series.length === 1) return padLeft + plotW / 2
+    if (series.length <= 1) return padLeft + plotW / 2
     return padLeft + (idx / (series.length - 1)) * plotW
   }
-  const getY = (val) => padTop + (1 - val / 10) * plotH
+  const getY = (val) => padTop + (1 - val / yMax) * plotH
 
-  const ordersPts = series.map((d, i) => ({ x: getX(i), y: getY(d.orders), val: d.orders, month: d.month }))
-  const deliveredPts = series.map((d, i) => ({ x: getX(i), y: getY(d.delivered), val: d.delivered, month: d.month }))
+  const ordersPts = series.map((d, i) => ({
+    x: getX(i),
+    y: getY(d.orders),
+    val: d.orders,
+    month: d.month,
+    key: d.key,
+  }))
+  const deliveredPts = series.map((d, i) => ({
+    x: getX(i),
+    y: getY(d.delivered),
+    val: d.delivered,
+    month: d.month,
+    key: d.key,
+  }))
 
   const ordersLine = ordersPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
   const deliveredLine = deliveredPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
 
   const baselineY = padTop + plotH
-  const ordersArea = `${ordersLine} L ${ordersPts[ordersPts.length - 1].x} ${baselineY} L ${ordersPts[0].x} ${baselineY} Z`
-  const deliveredArea = `${deliveredLine} L ${deliveredPts[deliveredPts.length - 1].x} ${baselineY} L ${deliveredPts[0].x} ${baselineY} Z`
+  const ordersArea =
+    ordersPts.length > 0
+      ? `${ordersLine} L ${ordersPts[ordersPts.length - 1].x} ${baselineY} L ${ordersPts[0].x} ${baselineY} Z`
+      : ''
+  const deliveredArea =
+    deliveredPts.length > 0
+      ? `${deliveredLine} L ${deliveredPts[deliveredPts.length - 1].x} ${baselineY} L ${deliveredPts[0].x} ${baselineY} Z`
+      : ''
 
-
-  
   return (
     <div className="relative w-full">
       <svg
@@ -396,7 +345,6 @@ function OrderDeliveryChart({ series }) {
           </linearGradient>
         </defs>
 
-        {/* Horizontal grid lines & Y-axis labels */}
         {yTicks.map((tick) => {
           const y = getY(tick)
           return (
@@ -423,12 +371,10 @@ function OrderDeliveryChart({ series }) {
           )
         })}
 
-        {/* Area fills */}
-        <path d={ordersArea} fill="url(#ordersAreaGrad)" />
-        <path d={deliveredArea} fill="url(#deliveredAreaGrad)" />
+        {ordersArea && <path d={ordersArea} fill="url(#ordersAreaGrad)" />}
+        {deliveredArea && <path d={deliveredArea} fill="url(#deliveredAreaGrad)" />}
 
-        {/* Hover guide line */}
-        {hoveredIdx !== null && (
+        {hoveredIdx !== null && ordersPts[hoveredIdx] && (
           <line
             x1={ordersPts[hoveredIdx].x}
             y1={padTop}
@@ -440,18 +386,20 @@ function OrderDeliveryChart({ series }) {
           />
         )}
 
-        {/* Lines */}
-        <path d={deliveredLine} fill="none" stroke="#8C8C94" strokeWidth="1.9" strokeLinejoin="round" />
-        <path d={ordersLine} fill="none" stroke="#E4E4E7" strokeWidth="2.1" strokeLinejoin="round" />
+        {deliveredLine && (
+          <path d={deliveredLine} fill="none" stroke="#8C8C94" strokeWidth="1.9" strokeLinejoin="round" />
+        )}
+        {ordersLine && (
+          <path d={ordersLine} fill="none" stroke="#E4E4E7" strokeWidth="2.1" strokeLinejoin="round" />
+        )}
 
-        {/* Points & interactive hit targets */}
         {series.map((d, i) => {
           const op = ordersPts[i]
           const dp = deliveredPts[i]
           const isHovered = hoveredIdx === i
           const colW = plotW / Math.max(series.length - 1, 1)
           return (
-            <g key={d.month}>
+            <g key={d.key}>
               <circle
                 cx={dp.x}
                 cy={dp.y}
@@ -492,15 +440,17 @@ function OrderDeliveryChart({ series }) {
         })}
       </svg>
 
-      {hoveredIdx !== null && (
+      {hoveredIdx !== null && series[hoveredIdx] && ordersPts[hoveredIdx] && (
         <div
           className="pointer-events-none absolute top-2 rounded-lg border border-white/10 bg-[#1C1C20]/95 px-3 py-2 text-xs shadow-xl backdrop-blur-sm"
           style={{
-            left: `calc(${((ordersPts[hoveredIdx].x) / svgWidth) * 100}% )`,
+            left: `calc(${(ordersPts[hoveredIdx].x / svgWidth) * 100}%)`,
             transform: hoveredIdx >= series.length - 2 ? 'translateX(-88%)' : 'translateX(-50%)',
           }}
         >
-          <div className="font-medium text-zinc-200 mb-1">{series[hoveredIdx].month}</div>
+          <div className="font-medium text-zinc-200 mb-1">
+            {series[hoveredIdx].month} {series[hoveredIdx].year}
+          </div>
           <div className="flex items-center justify-between gap-4 text-zinc-300">
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-zinc-200" />
@@ -524,14 +474,15 @@ function OrderDeliveryChart({ series }) {
 function OrderStatusDonut({ segments }) {
   const [hoveredSegment, setHoveredSegment] = useState(null)
   const total = segments.reduce((sum, s) => sum + s.count, 0)
+  const nonZeroCount = segments.filter((s) => s.count > 0).length
   const radius = 48
   const strokeWidth = 17
   const circumference = 2 * Math.PI * radius
-  const gap = 3.5
+  const gap = nonZeroCount > 1 ? 3.5 : 0
 
   const arcs = segments.reduce((acc, seg, idx) => {
-    const sliceLen = (seg.count / total) * circumference
-    const dashLen = Math.max(sliceLen - gap, 0)
+    const sliceLen = total > 0 ? (seg.count / total) * circumference : 0
+    const dashLen = sliceLen > 0 ? Math.max(sliceLen - gap, 0) : 0
     const offset = idx === 0 ? 0 : acc[idx - 1].nextOffset
     acc.push({ ...seg, dashLen, offset, nextOffset: offset - sliceLen })
     return acc
@@ -543,22 +494,35 @@ function OrderStatusDonut({ segments }) {
     <div className="flex flex-col sm:flex-row items-center justify-between gap-5 flex-1 py-2">
       <div className="relative w-[134px] h-[134px] shrink-0 flex items-center justify-center">
         <svg viewBox="0 0 130 130" className="w-full h-full -rotate-90">
-          {arcs.map((arc, idx) => (
+          {total === 0 ? (
             <circle
-              key={arc.label}
               cx="65"
               cy="65"
               r={radius}
               fill="none"
-              stroke={arc.color}
-              strokeWidth={hoveredSegment === idx ? strokeWidth + 2.5 : strokeWidth}
-              strokeDasharray={`${arc.dashLen} ${circumference}`}
-              strokeDashoffset={arc.offset}
-              className="transition-all duration-200 cursor-pointer"
-              onMouseEnter={() => setHoveredSegment(idx)}
-              onMouseLeave={() => setHoveredSegment(null)}
+              stroke="rgba(255,255,255,0.08)"
+              strokeWidth={strokeWidth}
             />
-          ))}
+          ) : (
+            arcs.map((arc, idx) =>
+              arc.count > 0 ? (
+                <circle
+                  key={arc.label}
+                  cx="65"
+                  cy="65"
+                  r={radius}
+                  fill="none"
+                  stroke={arc.color}
+                  strokeWidth={hoveredSegment === idx ? strokeWidth + 2.5 : strokeWidth}
+                  strokeDasharray={`${arc.dashLen} ${circumference}`}
+                  strokeDashoffset={arc.offset}
+                  className="transition-all duration-200 cursor-pointer"
+                  onMouseEnter={() => setHoveredSegment(idx)}
+                  onMouseLeave={() => setHoveredSegment(null)}
+                />
+              ) : null
+            )
+          )}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
           <span className="text-[22px] font-semibold text-white leading-none">
@@ -629,6 +593,16 @@ const Dashboard = () => {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
 
+  const [loading, setLoading] = useState(true)
+  const [authErr, setAuthErr] = useState(false)
+  const [referenceNow, setReferenceNow] = useState(() => new Date())
+  const [dashboardData, setDashboardData] = useState({
+    user: null,
+    queries: [],
+    quotations: [],
+    orders: [],
+  })
+
   const searchInputRef = useRef(null)
 
   useEffect(() => {
@@ -648,57 +622,376 @@ const Dashboard = () => {
     return () => clearTimeout(timer)
   }, [toastMsg])
 
-  const kpis = KPI_DATA[globalPeriod]
-  const trendData = TREND_SERIES[chartPeriod]
+  useEffect(() => {
+    const fetchDashboard = async () => {
+      try {
+        const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/data/dashboard`, {
+          withCredentials: true,
+        })
+        const payload = res.data?.data || {}
+        setReferenceNow(new Date())
+        setDashboardData({
+          user: payload.user || null,
+          queries: Array.isArray(payload.queries) ? payload.queries : [],
+          quotations: Array.isArray(payload.quotations) ? payload.quotations : [],
+          orders: Array.isArray(payload.orders) ? payload.orders : [],
+        })
+        setAuthErr(false)
+      } catch (err) {
+        const status = err.response?.status
+        if (status === 401 || status === 404) {
+          navigate('/login')
+          return
+        }
+        if (status === 403 || status === 400) {
+          setAuthErr(true)
+        } else {
+          setToastMsg(err.response?.data?.message || 'Unable to load dashboard data.')
+        }
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchDashboard()
+  }, [navigate])
+
+  const handleSignOut = async () => {
+    try {
+      await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/auth/logout`,
+        {},
+        { withCredentials: true }
+      )
+    } catch (err) {
+      console.error(err)
+    } finally {
+      navigate('/login')
+    }
+  }
+
+  const userName = dashboardData.user?.name || 'Customer'
+  const firstName = userName.trim().split(/\s+/)[0] || 'Customer'
+  const userInitials = getInitials(userName)
+  const userFirstInitial = userName.trim().charAt(0).toUpperCase() || 'C'
+  const userSubtitle =
+    dashboardData.user?.customerType === 'ORGANIZATION'
+      ? 'Organization Account'
+      : dashboardData.user?.phoneNumber || 'Customer Account'
+
+  const kpis = useMemo(() => {
+    const months = GLOBAL_PERIOD_MONTHS[globalPeriod] || 6
+    const now = referenceNow
+    const currentStart = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1)
+    const prevStart = new Date(now.getFullYear(), now.getMonth() - (months * 2 - 1), 1)
+
+    const monthBuckets = getMonthRangeBuckets(months, now)
+    const bucketIndexByKey = Object.fromEntries(monthBuckets.map((b, idx) => [b.key, idx]))
+
+    const countInRange = (items, getDate) => {
+      let current = 0
+      let previous = 0
+      const points = new Array(months).fill(0)
+
+      items.forEach((item) => {
+        const raw = getDate(item)
+        if (!raw) return
+        const d = new Date(raw)
+        if (Number.isNaN(d.getTime())) return
+        if (d >= currentStart && d <= now) {
+          current += 1
+          const bIdx = bucketIndexByKey[getMonthKey(d)]
+          if (bIdx !== undefined) points[bIdx] += 1
+        } else if (d >= prevStart && d < currentStart) {
+          previous += 1
+        }
+      })
+
+      return { current, previous, points }
+    }
+
+    const queryStats = countInRange(dashboardData.queries, (q) => q.submittedAt)
+    const quotationStats = countInRange(dashboardData.quotations, (qt) => qt.respondedAt)
+
+    const activeOrders = dashboardData.orders.filter((o) =>
+      ACTIVE_ORDER_STATUSES.has(o.status)
+    )
+    const activeOrdersInRange = countInRange(activeOrders, (o) => o.createdAt)
+
+    const deliveredOrders = dashboardData.orders.filter((o) => o.status === 'DELIVERED')
+    const deliveredStats = countInRange(
+      deliveredOrders,
+      (o) => o.deliveredAt || o.updatedAt || o.createdAt
+    )
+
+    return [
+      {
+        id: 'queries',
+        label: 'Total Queries',
+        value: queryStats.current,
+        change: computePeriodChange(queryStats.current, queryStats.previous),
+        points: queryStats.points,
+        path: '/customer/my-queries',
+      },
+      {
+        id: 'quotations',
+        label: 'Quotations Received',
+        value: quotationStats.current,
+        change: computePeriodChange(quotationStats.current, quotationStats.previous),
+        points: quotationStats.points,
+        path: '/customer/quotations',
+      },
+      {
+        id: 'active',
+        label: 'Active Orders',
+        value: activeOrders.length,
+        change: computePeriodChange(activeOrdersInRange.current, activeOrdersInRange.previous),
+        points: activeOrdersInRange.points,
+        path: '/customer/my-orders',
+      },
+      {
+        id: 'delivered',
+        label: 'Delivered Orders',
+        value: deliveredStats.current,
+        change: computePeriodChange(deliveredStats.current, deliveredStats.previous),
+        points: deliveredStats.points,
+        path: '/customer/my-orders',
+      },
+    ]
+  }, [dashboardData.queries, dashboardData.quotations, dashboardData.orders, globalPeriod, referenceNow])
+
+  const trendData = useMemo(() => {
+    const months = CHART_PERIOD_MONTHS[chartPeriod] || 6
+    const buckets = getMonthRangeBuckets(months, referenceNow)
+    const byKey = Object.fromEntries(buckets.map((b) => [b.key, b]))
+
+    dashboardData.orders.forEach((order) => {
+      const createdKey = getMonthKey(order.createdAt)
+      if (createdKey && byKey[createdKey]) {
+        byKey[createdKey].orders += 1
+      }
+      if (order.status === 'DELIVERED') {
+        const delKey = getMonthKey(order.deliveredAt || order.updatedAt)
+        if (delKey && byKey[delKey]) {
+          byKey[delKey].delivered += 1
+        }
+      }
+    })
+
+    return buckets
+  }, [dashboardData.orders, chartPeriod, referenceNow])
+
+  const orderStatusSegments = useMemo(() => {
+    const orders = dashboardData.orders
+    return [
+      {
+        label: 'Confirmed',
+        count: orders.filter((o) => o.status === 'ORDER_CONFIRMED').length,
+        color: '#A1A1AA',
+        dotColor: '#71717A',
+      },
+      {
+        label: 'In Production',
+        count: orders.filter((o) => o.status === 'IN_PRODUCTION').length,
+        color: '#D4D4D8',
+        dotColor: '#D4D4D8',
+      },
+      {
+        label: 'Quality Check',
+        count: orders.filter((o) => o.status === 'QUALITY_CHECK').length,
+        color: '#71717A',
+        dotColor: '#A1A1AA',
+      },
+      {
+        label: 'Shipped',
+        count: orders.filter((o) => o.status === 'SHIPPED').length,
+        color: '#52525B',
+        dotColor: '#E4E4E7',
+      },
+    ]
+  }, [dashboardData.orders])
+
+  const recentActivity = useMemo(() => {
+    const events = []
+
+    dashboardData.orders.forEach((o) => {
+      if (o.status === 'DELIVERED') {
+        const ts = o.deliveredAt || o.updatedAt || o.createdAt
+        events.push({
+          id: `ord-del-${o.id}`,
+          text: `Order #${o.orderCode} (${o.productName}) has been delivered`,
+          timestamp: new Date(ts).getTime() || 0,
+          time: formatActivityTime(ts),
+          type: 'dot',
+          dotClass: 'bg-emerald-400',
+          path: '/customer/my-orders',
+        })
+      } else if (o.status === 'SHIPPED') {
+        const ts = o.shippedAt || o.updatedAt || o.createdAt
+        events.push({
+          id: `ord-ship-${o.id}`,
+          text: `Shipment for Order #${o.orderCode} is on the way`,
+          timestamp: new Date(ts).getTime() || 0,
+          time: formatActivityTime(ts),
+          type: 'truck',
+          path: '/customer/my-orders',
+        })
+      } else if (o.status === 'CANCELLED') {
+        const ts = o.updatedAt || o.createdAt
+        events.push({
+          id: `ord-can-${o.id}`,
+          text: `Order #${o.orderCode} was cancelled`,
+          timestamp: new Date(ts).getTime() || 0,
+          time: formatActivityTime(ts),
+          type: 'dot',
+          dotClass: 'bg-rose-400',
+          path: '/customer/my-orders',
+        })
+      } else {
+        const ts = o.createdAt
+        events.push({
+          id: `ord-conf-${o.id}`,
+          text: `Order #${o.orderCode} (${o.productName}) has been confirmed`,
+          timestamp: new Date(ts).getTime() || 0,
+          time: formatActivityTime(ts),
+          type: 'dot',
+          dotClass: 'bg-zinc-200',
+          path: '/customer/my-orders',
+        })
+      }
+    })
+
+    dashboardData.quotations.forEach((qt) => {
+      const code = qt.query?.queryCode || qt.id
+      const prod = qt.query?.product?.productName
+      events.push({
+        id: `qt-${qt.id}`,
+        text: prod
+          ? `Quotation for #${code} (${prod}) is ready`
+          : `Quotation for #${code} is ready`,
+        timestamp: new Date(qt.respondedAt).getTime() || 0,
+        time: formatActivityTime(qt.respondedAt),
+        type: 'dot',
+        dotClass: 'bg-zinc-400',
+        path: '/customer/quotations',
+      })
+    })
+
+    dashboardData.queries.forEach((q) => {
+      const prod = q.product?.productName || 'Custom Garment'
+      let text = `Query #${q.queryCode} (${prod}) submitted`
+      let dotClass = 'bg-zinc-500'
+      let ts = q.submittedAt
+
+      if (q.status === 'QUOTATION_ACCEPTED') {
+        text = `Query #${q.queryCode} quotation accepted`
+        dotClass = 'bg-zinc-300'
+        ts = q.updatedAt || q.submittedAt
+      } else if (q.status === 'QUOTATION_REJECTED') {
+        text = `Query #${q.queryCode} quotation declined`
+        dotClass = 'bg-zinc-500'
+        ts = q.updatedAt || q.submittedAt
+      } else if (q.status === 'UNDER_REVIEW') {
+        text = `Query #${q.queryCode} (${prod}) is under review`
+        dotClass = 'bg-zinc-300'
+        ts = q.updatedAt || q.submittedAt
+      }
+
+      events.push({
+        id: `qry-${q.id}`,
+        text,
+        timestamp: new Date(ts).getTime() || 0,
+        time: formatActivityTime(ts),
+        type: 'dot',
+        dotClass,
+        path: '/customer/my-queries',
+      })
+    })
+
+    return events.sort((a, b) => b.timestamp - a.timestamp)
+  }, [dashboardData.orders, dashboardData.quotations, dashboardData.queries])
+
+  const upcomingDeliveries = useMemo(() => {
+    const now = referenceNow.getTime()
+    const threeDaysMs = 3 * 24 * 60 * 60 * 1000
+
+    return dashboardData.orders
+      .filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED')
+      .sort(
+        (a, b) =>
+          new Date(a.expectedDeliveryDate).getTime() - new Date(b.expectedDeliveryDate).getTime()
+      )
+      .map((o) => {
+        const dueMs = new Date(o.expectedDeliveryDate).getTime()
+        let deliveryStatus = 'On Track'
+        let badgeTone = 'emerald'
+        let hasArrow = false
+
+        if (!Number.isNaN(dueMs)) {
+          if (dueMs < now) {
+            deliveryStatus = 'Delayed'
+            badgeTone = 'rose'
+            hasArrow = true
+          } else if (dueMs - now <= threeDaysMs && o.status === 'ORDER_CONFIRMED') {
+            deliveryStatus = 'At Risk'
+            badgeTone = 'amber'
+            hasArrow = true
+          }
+        }
+
+        return {
+          id: o.orderCode,
+          orderId: o.id,
+          productName: o.productName,
+          due: formatShortDate(o.expectedDeliveryDate),
+          status: deliveryStatus,
+          badgeTone,
+          hasArrow,
+        }
+      })
+  }, [dashboardData.orders, referenceNow])
 
   const filteredActivity = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return RECENT_ACTIVITY
-    return RECENT_ACTIVITY.filter((item) => item.text.toLowerCase().includes(q))
-  }, [searchQuery])
+    const source = q
+      ? recentActivity.filter((item) => item.text.toLowerCase().includes(q))
+      : recentActivity
+    return source.slice(0, 4)
+  }, [recentActivity, searchQuery])
 
   const filteredDeliveries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return UPCOMING_DELIVERIES
-    return UPCOMING_DELIVERIES.filter(
-      (item) =>
-        item.id.toLowerCase().includes(q) ||
-        item.status.toLowerCase().includes(q) ||
-        item.due.toLowerCase().includes(q)
-    )
-  }, [searchQuery])
+    const source = q
+      ? upcomingDeliveries.filter(
+          (item) =>
+            item.id.toLowerCase().includes(q) ||
+            item.productName.toLowerCase().includes(q) ||
+            item.status.toLowerCase().includes(q) ||
+            item.due.toLowerCase().includes(q)
+        )
+      : upcomingDeliveries
+    return source.slice(0, 3)
+  }, [upcomingDeliveries, searchQuery])
 
   const handleOpenNewQuery = () => {
     navigate('/customer/submit-query')
   }
 
-  const [authErr,setAuthErr] = useState(false);
-  useEffect(()=>{
-   const func = async()=>{
-     try{
-          const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/auth/check`, {withCredentials: true})
-          console.log(res)
-          setAuthErr(false);
-    }
-    catch(err){
-        if(err.status === 404){
-          navigate('/login');
-        }else{
-          setAuthErr(true)
-        }
-        console.log(err.status);
-        
-    }
-   }
-
-   func()
-  },[])
-
-return (
-  authErr ? (
-    <h1>You don't have access to this page</h1>
+  return authErr ? (
+    <div className="min-h-screen bg-[#0B0B0D] text-zinc-200 flex items-center justify-center p-6">
+      <div className="rounded-2xl bg-[#151517] border border-white/[0.08] p-6 text-center space-y-3">
+        <h1 className="text-lg font-semibold text-white">You don&apos;t have access to this page</h1>
+        <button
+          type="button"
+          onClick={() => navigate('/login')}
+          className="px-4 py-2 rounded-xl bg-[#232327] text-xs font-medium text-white cursor-pointer"
+        >
+          Go to Login
+        </button>
+      </div>
+    </div>
   ) : (
-      <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans antialiased selection:bg-zinc-700 selection:text-white">
+    <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans antialiased selection:bg-zinc-700 selection:text-white">
       {/* Mobile sidebar backdrop */}
       {mobileMenuOpen && (
         <div
@@ -737,9 +1030,7 @@ return (
           {/* Navigation Menu */}
           <nav className="space-y-1">
             {NAV_ITEMS.map((item) => {
-              const active = item.path
-                ? location.pathname === item.path
-                : false
+              const active = item.path ? location.pathname === item.path : false
               return (
                 <button
                   key={item.id}
@@ -750,8 +1041,6 @@ return (
                       navigate(item.path)
                     } else if (item.id === 'submit-query') {
                       handleOpenNewQuery()
-                    } else {
-                      setToastMsg(`${item.label} page will be wired next.`)
                     }
                   }}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors cursor-pointer ${
@@ -794,17 +1083,17 @@ return (
           <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[#141416] border border-white/[0.08]">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-[#D4D4D8] text-[#111113] flex items-center justify-center text-xs font-semibold shrink-0">
-                R
+                {userFirstInitial}
               </div>
               <div className="min-w-0">
-                <div className="text-[13px] font-medium text-zinc-100 truncate">Rohan Mehta</div>
-                <div className="text-[11px] text-zinc-500 truncate">ABC Retailers</div>
+                <div className="text-[13px] font-medium text-zinc-100 truncate">{userName}</div>
+                <div className="text-[11px] text-zinc-500 truncate">{userSubtitle}</div>
               </div>
             </div>
             <button
               type="button"
               title="Sign out"
-              onClick={() => setToastMsg('Signed out action (frontend preview).')}
+              onClick={handleSignOut}
               className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -852,7 +1141,7 @@ return (
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search products, queries..."
+                placeholder="Search products, queries, orders..."
                 className="w-full bg-[#161618] border border-white/[0.08] focus:border-white/[0.2] rounded-xl pl-10 pr-14 py-2 text-[13px] text-zinc-200 placeholder:text-zinc-500 outline-none transition-colors"
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-zinc-500 font-medium tracking-wide pointer-events-none">
@@ -878,22 +1167,37 @@ return (
             {notificationsOpen && (
               <div className="absolute right-10 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
                 <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                <div className="space-y-2 text-xs text-zinc-400">
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    Query #Q-1045 has been approved.
+                {recentActivity.length === 0 ? (
+                  <div className="p-2 rounded-lg bg-white/[0.03] text-xs text-zinc-400">
+                    No notifications yet.
                   </div>
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    Quotation #QT-1032 is ready for review.
+                ) : (
+                  <div className="space-y-2 text-xs text-zinc-400">
+                    {recentActivity.slice(0, 3).map((item) => (
+                      <div
+                        key={item.id}
+                        onClick={() => {
+                          setNotificationsOpen(false)
+                          navigate(item.path)
+                        }}
+                        className="p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] cursor-pointer transition-colors"
+                      >
+                        <div>{item.text}</div>
+                        <div className="text-[10.5px] text-zinc-500 mt-0.5">{item.time}</div>
+                      </div>
+                    ))}
                   </div>
-                </div>
+                )}
               </div>
             )}
 
             <button
               type="button"
+              onClick={handleSignOut}
+              title={userName}
               className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-[11px] font-semibold text-zinc-200 hover:border-white/[0.22] transition-colors cursor-pointer"
             >
-              RS
+              {userInitials}
             </button>
           </div>
         </header>
@@ -904,7 +1208,7 @@ return (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-[22px] sm:text-[25px] font-semibold text-white tracking-tight flex items-center gap-2">
-                <span>Welcome back, Rohan!</span>
+                <span>Welcome back, {loading ? '...' : firstName}!</span>
                 <span className="text-[22px]" role="img" aria-label="wave">
                   👋
                 </span>
@@ -932,7 +1236,7 @@ return (
 
               {globalPeriodOpen && (
                 <div className="absolute right-0 mt-1.5 z-20 w-40 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-xl">
-                  {Object.keys(KPI_DATA).map((period) => (
+                  {Object.keys(GLOBAL_PERIOD_MONTHS).map((period) => (
                     <button
                       key={period}
                       type="button"
@@ -959,7 +1263,8 @@ return (
             {kpis.map((kpi) => (
               <div
                 key={kpi.id}
-                className="rounded-xl bg-[#151517] border border-white/[0.07] hover:border-white/[0.12] px-4 py-4 flex items-center justify-between gap-3 transition-colors"
+                onClick={() => navigate(kpi.path)}
+                className="rounded-xl bg-[#151517] border border-white/[0.07] hover:border-white/[0.12] px-4 py-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
               >
                 <div className="flex items-start gap-3.5">
                   <div className="w-9 h-9 rounded-lg bg-[#202024] border border-white/[0.06] flex items-center justify-center shrink-0 mt-0.5">
@@ -972,11 +1277,19 @@ return (
                   <div>
                     <div className="text-[12.5px] text-zinc-400 leading-tight">{kpi.label}</div>
                     <div className="text-[24px] font-semibold text-white leading-tight mt-1 tabular-nums">
-                      {kpi.value}
+                      {loading ? '—' : kpi.value}
                     </div>
-                    <div className="text-[12px] font-medium text-emerald-400 mt-1 flex items-center gap-1">
-                      <span>↑</span>
-                      <span>{kpi.change}</span>
+                    <div
+                      className={`text-[12px] font-medium mt-1 flex items-center gap-1 ${
+                        kpi.change.tone === 'up'
+                          ? 'text-emerald-400'
+                          : kpi.change.tone === 'down'
+                            ? 'text-rose-400'
+                            : 'text-zinc-400'
+                      }`}
+                    >
+                      <span>{kpi.change.arrow}</span>
+                      <span>{kpi.change.text}</span>
                     </div>
                   </div>
                 </div>
@@ -1014,7 +1327,7 @@ return (
 
                   {chartPeriodOpen && (
                     <div className="absolute right-0 mt-1.5 z-20 w-32 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-xl">
-                      {Object.keys(TREND_SERIES).map((period) => (
+                      {Object.keys(CHART_PERIOD_MONTHS).map((period) => (
                         <button
                           key={period}
                           type="button"
@@ -1060,7 +1373,7 @@ return (
                 <h2 className="text-[15px] font-semibold text-white">Order Status</h2>
               </div>
 
-              <OrderStatusDonut segments={ORDER_STATUS_SEGMENTS} />
+              <OrderStatusDonut segments={orderStatusSegments} />
             </div>
           </section>
 
@@ -1089,11 +1402,17 @@ return (
                   <div className="absolute left-[9px] top-3 bottom-5 w-px bg-white/[0.1]" />
                 )}
 
-                {filteredActivity.length === 0 ? (
-                  <p className="text-xs text-zinc-500 py-4">No matching activity found.</p>
+                {loading ? (
+                  <p className="text-xs text-zinc-500 py-4">Loading recent activity...</p>
+                ) : filteredActivity.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-4">No recent activity found.</p>
                 ) : (
                   filteredActivity.map((item) => (
-                    <div key={item.id} className="relative flex items-start gap-3">
+                    <div
+                      key={item.id}
+                      onClick={() => navigate(item.path)}
+                      className="relative flex items-start gap-3 cursor-pointer group"
+                    >
                       {item.type === 'truck' ? (
                         <div className="w-[19px] h-[19px] rounded-full bg-[#1F1F23] border border-white/[0.12] flex items-center justify-center shrink-0 mt-0.5 z-10">
                           <svg className="w-2.5 h-2.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1109,7 +1428,9 @@ return (
                       )}
 
                       <div className="min-w-0">
-                        <p className="text-[13px] text-zinc-200 leading-snug">{item.text}</p>
+                        <p className="text-[13px] text-zinc-200 group-hover:text-white leading-snug transition-colors">
+                          {item.text}
+                        </p>
                         <p className="text-[11.5px] text-zinc-500 mt-0.5">{item.time}</p>
                       </div>
                     </div>
@@ -1136,16 +1457,24 @@ return (
                 </button>
               </div>
 
-              <div className="divide-y divide-white/[0.05] flex-1 flex flex-col justify-between">
-                {filteredDeliveries.length === 0 ? (
-                  <p className="text-xs text-zinc-500 py-4">No matching deliveries found.</p>
+              <div className="divide-y divide-white/[0.05] flex-1 flex flex-col justify-start">
+                {loading ? (
+                  <p className="text-xs text-zinc-500 py-4">Loading upcoming deliveries...</p>
+                ) : filteredDeliveries.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-4">No upcoming deliveries found.</p>
                 ) : (
                   filteredDeliveries.map((order) => {
-                    const isOnTrack = order.status === 'On Track'
+                    const badgeClasses =
+                      order.badgeTone === 'emerald'
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                        : order.badgeTone === 'rose'
+                          ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                          : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+
                     return (
                       <div
-                        key={order.id}
-                        onClick={() => setToastMsg(`Viewing Order #${order.id} (frontend preview).`)}
+                        key={order.orderId}
+                        onClick={() => navigate('/customer/my-orders')}
                         className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0 cursor-pointer group"
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -1154,19 +1483,15 @@ return (
                             <div className="text-[13.5px] font-medium text-zinc-100 group-hover:text-white truncate">
                               Order #{order.id}
                             </div>
-                            <div className="text-[11.5px] text-zinc-500 mt-0.5">
-                              Due: {order.due}
+                            <div className="text-[11.5px] text-zinc-500 mt-0.5 truncate">
+                              {order.productName} • Due: {order.due}
                             </div>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
-                              isOnTrack
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                                : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                            }`}
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${badgeClasses}`}
                           >
                             {order.status}
                           </span>
@@ -1220,8 +1545,6 @@ return (
       )}
     </div>
   )
-);
-
 }
 
 export default Dashboard
