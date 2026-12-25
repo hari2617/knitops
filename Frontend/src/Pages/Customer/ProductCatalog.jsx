@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import PolicySidebarLinks from '../About/PolicySidebarLinks'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -618,7 +617,6 @@ const ProductCatalog = () => {
                 </button>
               )
             })}
-            <PolicySidebarLinks onNavigate={() => setMobileMenuOpen(false)} />
           </nav>
         </div>
 

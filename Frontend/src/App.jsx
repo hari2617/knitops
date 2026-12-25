@@ -1,13 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Login from './Components/Login'
 import SignUp from './Components/SignUp'
-import AboutUs from './Pages/About/AboutUs'
-import ContactUs from './Pages/About/ContactUs'
-import PricingDetails from './Pages/About/PricingDetails'
-import PrivacyPolicy from './Pages/About/PrivacyPolicy'
-import RefundPolicy from './Pages/About/RefundPolicy'
-import TermsAndConditions from './Pages/About/TermsAndConditions'
+
 import Dashboard from './Pages/Customer/Dashboard'
+import CompanyDashboard from './Pages/Company/Dashboard'
+import CompanyProducts from './Pages/Company/Products'
+import CompanyResources from './Pages/Company/Resources'
 import Myorders from './Pages/Customer/Myorders'
 import MyQueries from './Pages/Customer/MyQueries'
 import ProductCatalog from './Pages/Customer/ProductCatalog'
@@ -29,14 +27,9 @@ function App() {
         <Route path="/customer/quotations" element={<Quotations />} />
         <Route path="/customer/my-orders" element={<Myorders />} />
         <Route path="/customer/advance/:id" element={<AdvPayment />} />
-
-        {/* Razorpay verification showcase pages (removable after approval) */}
-        <Route path="/about" element={<AboutUs />} />
-        <Route path="/contact" element={<ContactUs />} />
-        <Route path="/pricing" element={<PricingDetails />} />
-        <Route path="/terms" element={<TermsAndConditions />} />
-        <Route path="/privacy" element={<PrivacyPolicy />} />
-        <Route path="/refund-policy" element={<RefundPolicy />} />
+        <Route path="/company/dashboard" element={<CompanyDashboard />} />
+        <Route path="/company/products" element={<CompanyProducts />} />
+        <Route path="/company/resources" element={<CompanyResources />} />
 
         <Route path="*" element={<Navigate to="/customer/dashboard" replace />} />
       </Routes>

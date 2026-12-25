@@ -1,7 +1,6 @@
 import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import PolicySidebarLinks from '../About/PolicySidebarLinks'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -538,9 +537,8 @@ function OrderStatusDonut({ segments }) {
         {segments.map((seg, idx) => (
           <div
             key={seg.label}
-            className={`flex items-center justify-between text-[13px] transition-colors cursor-pointer ${
-              hoveredSegment === idx ? 'text-white' : 'text-zinc-300'
-            }`}
+            className={`flex items-center justify-between text-[13px] transition-colors cursor-pointer ${hoveredSegment === idx ? 'text-white' : 'text-zinc-300'
+              }`}
             onMouseEnter={() => setHoveredSegment(idx)}
             onMouseLeave={() => setHoveredSegment(null)}
           >
@@ -963,12 +961,12 @@ const Dashboard = () => {
     const q = searchQuery.trim().toLowerCase()
     const source = q
       ? upcomingDeliveries.filter(
-          (item) =>
-            item.id.toLowerCase().includes(q) ||
-            item.productName.toLowerCase().includes(q) ||
-            item.status.toLowerCase().includes(q) ||
-            item.due.toLowerCase().includes(q)
-        )
+        (item) =>
+          item.id.toLowerCase().includes(q) ||
+          item.productName.toLowerCase().includes(q) ||
+          item.status.toLowerCase().includes(q) ||
+          item.due.toLowerCase().includes(q)
+      )
       : upcomingDeliveries
     return source.slice(0, 3)
   }, [upcomingDeliveries, searchQuery])
@@ -1002,9 +1000,8 @@ const Dashboard = () => {
 
       {/* Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-[232px] bg-[#111113] border-r border-white/[0.07] flex flex-col justify-between px-3.5 py-5 transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 w-[232px] bg-[#111113] border-r border-white/[0.07] flex flex-col justify-between px-3.5 py-5 transition-transform duration-200 lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
       >
         <div>
           {/* Brand Logo */}
@@ -1043,18 +1040,16 @@ const Dashboard = () => {
                       handleOpenNewQuery()
                     }
                   }}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors cursor-pointer ${
-                    active
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors cursor-pointer ${active
                       ? 'bg-[#232327] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
                       : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
-                  }`}
+                    }`}
                 >
                   <NavIcon id={item.id} active={active} />
                   <span>{item.label}</span>
                 </button>
               )
             })}
-            <PolicySidebarLinks onNavigate={() => setMobileMenuOpen(false)} />
           </nav>
         </div>
 
@@ -1244,11 +1239,10 @@ const Dashboard = () => {
                         setGlobalPeriod(period)
                         setGlobalPeriodOpen(false)
                       }}
-                      className={`w-full text-left px-3.5 py-2 text-xs transition-colors cursor-pointer ${
-                        globalPeriod === period
+                      className={`w-full text-left px-3.5 py-2 text-xs transition-colors cursor-pointer ${globalPeriod === period
                           ? 'text-white bg-white/[0.07]'
                           : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
-                      }`}
+                        }`}
                     >
                       {period}
                     </button>
@@ -1280,13 +1274,12 @@ const Dashboard = () => {
                       {loading ? '—' : kpi.value}
                     </div>
                     <div
-                      className={`text-[12px] font-medium mt-1 flex items-center gap-1 ${
-                        kpi.change.tone === 'up'
+                      className={`text-[12px] font-medium mt-1 flex items-center gap-1 ${kpi.change.tone === 'up'
                           ? 'text-emerald-400'
                           : kpi.change.tone === 'down'
                             ? 'text-rose-400'
                             : 'text-zinc-400'
-                      }`}
+                        }`}
                     >
                       <span>{kpi.change.arrow}</span>
                       <span>{kpi.change.text}</span>
@@ -1335,11 +1328,10 @@ const Dashboard = () => {
                             setChartPeriod(period)
                             setChartPeriodOpen(false)
                           }}
-                          className={`w-full text-left px-3 py-1.5 text-xs transition-colors cursor-pointer ${
-                            chartPeriod === period
+                          className={`w-full text-left px-3 py-1.5 text-xs transition-colors cursor-pointer ${chartPeriod === period
                               ? 'text-white bg-white/[0.07]'
                               : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
-                          }`}
+                            }`}
                         >
                           {period}
                         </button>

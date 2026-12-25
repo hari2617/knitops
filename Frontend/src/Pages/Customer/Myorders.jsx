@@ -1,7 +1,6 @@
 import axios from 'axios'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import PolicySidebarLinks from '../About/PolicySidebarLinks'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -666,7 +665,6 @@ const Myorders = () => {
                 </button>
               )
             })}
-            <PolicySidebarLinks onNavigate={() => setMobileMenuOpen(false)} />
           </nav>
         </div>
 
@@ -686,7 +684,7 @@ const Myorders = () => {
             </p>
             <button
               type="button"
-              onClick={() => navigate('/contact')}
+              onClick={() => setToastMsg('Support contact: +91 63846 00456')}
               className="mt-3.5 w-full py-2 px-3 rounded-xl bg-[#1C1C20] hover:bg-[#24242A] border border-white/[0.1] text-[12.5px] font-medium text-zinc-100 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <svg className="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

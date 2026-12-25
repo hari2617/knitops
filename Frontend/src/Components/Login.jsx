@@ -65,8 +65,12 @@ const Login = () => {
 
     try{
      const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/auth/login`,{contactNumber,password}, { withCredentials: true });
-      console.log(res)  
-      navigate('/customer/dashboard')
+      console.log(res)
+      if (res.data?.type === 'COMPANY') {
+        navigate('/company/dashboard')
+      } else {
+        navigate('/customer/dashboard')
+      }
     }
     catch(err){
       console.log(err.message);

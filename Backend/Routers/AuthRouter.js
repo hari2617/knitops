@@ -34,7 +34,7 @@ router.post('/login',async(req,res)=>{
             maxAge: 3 * 24 * 60 * 60 * 1000
         });
 
-        return res.status(200).json({"message":"Login successful"});
+        return res.status(200).json({ message: 'Login successful', type: user.type });
     }
     catch(err){
         console.log(err);
