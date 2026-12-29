@@ -6,11 +6,11 @@ const NAV_GROUPS = [
     { id: 'dashboard', label: 'Dashboard', path: '/company/dashboard' },
     { id: 'products', label: 'Products', path: '/company/products' },
     { id: 'resources', label: 'Resources', path: '/company/resources' },
-    { id: 'contracts', label: 'Contracts', path: null },
+    { id: 'contracts', label: 'Contracts', path: '/company/contracts' },
   ],
   [
-    { id: 'customer-queries', label: 'Customer Queries', path: null },
-    { id: 'orders', label: 'Orders', path: null },
+    { id: 'customer-queries', label: 'Customer Queries', path: '/company/customer-queries' },
+    { id: 'orders', label: 'Orders', path: '/company/orders' },
   ],
   [
     { id: 'settings', label: 'Settings', path: null },
