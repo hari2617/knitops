@@ -1,3 +1,4 @@
+import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -41,92 +42,42 @@ const FABRIC_OPTIONS = [
 
 const SIZE_OPTIONS = ['S', 'M', 'L', 'XL', 'XXL']
 
-const INITIAL_PRODUCTS = [
-  {
-    id: 'classic-cotton-tshirt',
-    name: 'Classic Cotton T-Shirt',
-    category: 'T-Shirts',
-    description: 'Premium cotton knit T-shirt perfect for everyday wear.',
-    fabric: '100% Cotton',
-    gsm: 180,
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    moq: 200,
-    price: 350,
-    isActive: true,
-    garmentType: 'tee-black',
-    imageUrl: null,
-  },
-  {
-    id: 'polo-tshirt',
-    name: 'Polo T-Shirt',
-    category: 'Polo Shirts',
-    description: 'Stylish polo T-shirt with breathable fabric.',
-    fabric: '100% Cotton',
-    gsm: 220,
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    moq: 150,
-    price: 500,
-    isActive: true,
-    garmentType: 'polo-navy',
-    imageUrl: null,
-  },
-  {
-    id: 'crew-neck-sweatshirt',
-    name: 'Crew Neck Sweatshirt',
-    category: 'Sweatshirts',
-    description: 'Comfortable sweatshirt for all seasons.',
-    fabric: 'Cotton Blend',
-    gsm: 280,
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    moq: 100,
-    price: 750,
-    isActive: true,
-    garmentType: 'sweatshirt-grey',
-    imageUrl: null,
-  },
-  {
-    id: 'hoodie',
-    name: 'Hoodie',
-    category: 'Hoodies',
-    description: 'Premium hoodie with adjustable drawstring.',
-    fabric: 'Cotton Blend',
-    gsm: 320,
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    moq: 100,
-    price: 850,
-    isActive: true,
-    garmentType: 'hoodie-navy',
-    imageUrl: null,
-  },
-  {
-    id: 'long-sleeve-tshirt',
-    name: 'Long Sleeve T-Shirt',
-    category: 'T-Shirts',
-    description: 'Full sleeve T-shirt for everyday comfort.',
-    fabric: '100% Cotton',
-    gsm: 180,
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    moq: 200,
-    price: 400,
-    isActive: true,
-    garmentType: 'longsleeve-white',
-    imageUrl: null,
-  },
-  {
-    id: 'custom-knitwear',
-    name: 'Custom Knitwear',
-    category: 'Others',
-    description: 'Customizable knitwear for your brand.',
-    fabric: 'Cotton Blend',
-    gsm: 300,
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    moq: 100,
-    price: 500,
-    isActive: true,
-    garmentType: 'custom-knitwear',
-    imageUrl: null,
-  },
-]
+function mapCategoryFromDb(category) {
+  switch (category) {
+    case 'T_SHIRT':
+      return 'T-Shirts'
+    case 'POLO':
+      return 'Polo Shirts'
+    case 'SWEATSHIRT':
+      return 'Sweatshirts'
+    case 'HOODIE':
+      return 'Hoodies'
+    case 'OTHER':
+      return 'Others'
+    default:
+      return category || 'Others'
+  }
+}
+
+function normalizeProduct(row) {
+  const name = row.name || row.productName || 'Untitled Product'
+  const category = mapCategoryFromDb(row.category)
+  return {
+    ...row,
+    name,
+    category,
+    rawCategory: row.category,
+    description: row.description || '',
+    fabric: row.fabric || '100% Cotton',
+    gsm: Number(row.gsm) || 180,
+    moq: Number(row.moq) || 100,
+    price: Number(row.price) || 0,
+    sizes: Array.isArray(row.sizes) ? row.sizes : [],
+    isActive: Boolean(row.isActive),
+    imageUrl: row.imageUrl || null,
+    garmentType: row.garmentType || inferGarmentType(category, name),
+  }
+}
 
 function inferGarmentType(category, name = '') {
   const lower = `${category} ${name}`.toLowerCase()
@@ -470,7 +421,8 @@ const CompanyProducts = () => {
   const location = useLocation()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [products, setProducts] = useState(INITIAL_PRODUCTS)
+  const [products, setProducts] = useState([])
+  const [loading, setLoading] = useState(true)
   const [activeCategory, setActiveCategory] = useState('All Products')
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
@@ -486,6 +438,29 @@ const CompanyProducts = () => {
 
   const searchInputRef = useRef(null)
   const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    const func = async () => {
+      try {
+        const response = await axios.get(
+          `${import.meta.env.VITE_BACKEND_URL}/company/products/getall`,
+          { withCredentials: true }
+        )
+        const rows = Array.isArray(response.data?.data) ? response.data.data : []
+        setProducts(rows.map(normalizeProduct))
+      } catch (err) {
+        console.log(err)
+        if (err.response?.status === 401) {
+          navigate('/login')
+        } else {
+          setToastMsg(err.response?.data?.message || 'Unable to load products.')
+        }
+      } finally {
+        setLoading(false)
+      }
+    }
+    func()
+  }, [navigate])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -511,10 +486,10 @@ const CompanyProducts = () => {
         activeCategory === 'All Products' || item.category === activeCategory
       const queryMatch =
         !q ||
-        item.name.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q) ||
-        item.fabric.toLowerCase().includes(q)
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        (item.description || '').toLowerCase().includes(q) ||
+        (item.fabric || '').toLowerCase().includes(q)
       return catMatch && queryMatch
     })
   }, [products, activeCategory, searchQuery])
@@ -586,7 +561,7 @@ const CompanyProducts = () => {
     setShowAddForm(true)
   }
 
-  const handleSubmitProduct = (e) => {
+  const handleSubmitProduct = async (e) => {
     e.preventDefault()
     setFormError('')
 
@@ -619,27 +594,30 @@ const CompanyProducts = () => {
         prev.map((p) =>
           p.id === editingProductId
             ? {
-                ...p,
-                name,
-                category,
-                description,
-                fabric: resolvedFabric,
-                gsm: gsmNum,
-                sizes: resolvedSizes,
-                moq: moqNum,
-                price: priceNum,
-                isActive: formState.isActive,
-                garmentType: inferGarmentType(category, name),
-                imageUrl: formState.imagePreviewUrl || null,
-              }
+              ...p,
+              name,
+              category,
+              description,
+              fabric: resolvedFabric,
+              gsm: gsmNum,
+              sizes: resolvedSizes,
+              moq: moqNum,
+              price: priceNum,
+              isActive: formState.isActive,
+              garmentType: inferGarmentType(category, name),
+              imageUrl: formState.imagePreviewUrl || null,
+            }
             : p
         )
       )
+
       setFormState(EMPTY_FORM)
       setEditingProductId(null)
       setShowAddForm(false)
       setToastMsg(`"${name}" updated (frontend preview).`)
       return
+
+
     }
 
     const newProduct = {
@@ -657,11 +635,30 @@ const CompanyProducts = () => {
       imageUrl: formState.imagePreviewUrl || null,
     }
 
-    setProducts((prev) => [newProduct, ...prev])
-    setFormState(EMPTY_FORM)
-    setShowAddForm(false)
-    setActiveCategory('All Products')
-    setToastMsg(`"${name}" added to catalog (frontend preview).`)
+    try {
+      const response = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/company/products/updateProduct`,
+        { newProduct },
+        { withCredentials: true }
+      )
+
+      const saved = response.data?.data
+        ? normalizeProduct(response.data.data)
+        : newProduct
+
+      setProducts((prev) => [saved, ...prev])
+      setFormState(EMPTY_FORM)
+      setShowAddForm(false)
+      setActiveCategory('All Products')
+      setToastMsg(response.data?.message || `"${name}" added successfully!`)
+    } catch (err) {
+      console.log(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setFormError(err.response?.data?.message || 'Unable to save product.')
+    }
   }
 
   const handleToggleProductStatus = (id) => {
@@ -686,9 +683,8 @@ const CompanyProducts = () => {
 
       {/* Left Sidebar (Company Portal) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-[232px] bg-[#111113] border-r border-white/[0.07] flex flex-col justify-between px-3.5 py-5 transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 w-[232px] bg-[#111113] border-r border-white/[0.07] flex flex-col justify-between px-3.5 py-5 transition-transform duration-200 lg:static lg:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
       >
         <div>
           {/* Brand Logo */}
@@ -736,11 +732,10 @@ const CompanyProducts = () => {
                           setToastMsg(`${item.label} page will be wired next.`)
                         }
                       }}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#232327] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
-                      }`}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors cursor-pointer ${active
+                        ? 'bg-[#232327] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                        : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
+                        }`}
                     >
                       <NavIcon id={item.id} active={active} />
                       <span>{item.label}</span>
@@ -958,11 +953,10 @@ const CompanyProducts = () => {
                     handleFileSelect(file)
                   }}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`rounded-xl border border-dashed transition-colors px-6 py-7 flex flex-col items-center justify-center text-center cursor-pointer ${
-                    isDragging
-                      ? 'border-white/40 bg-white/[0.05]'
-                      : 'border-white/[0.14] bg-[#121214] hover:border-white/[0.25]'
-                  }`}
+                  className={`rounded-xl border border-dashed transition-colors px-6 py-7 flex flex-col items-center justify-center text-center cursor-pointer ${isDragging
+                    ? 'border-white/40 bg-white/[0.05]'
+                    : 'border-white/[0.14] bg-[#121214] hover:border-white/[0.25]'
+                    }`}
                 >
                   <input
                     ref={fileInputRef}
@@ -1190,18 +1184,16 @@ const CompanyProducts = () => {
                             key={size}
                             type="button"
                             onClick={() => handleToggleSize(size)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
-                              checked
-                                ? 'bg-[#25252B] border-white/[0.25] text-white'
-                                : 'bg-[#1A1A1E] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
-                            }`}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${checked
+                              ? 'bg-[#25252B] border-white/[0.25] text-white'
+                              : 'bg-[#1A1A1E] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+                              }`}
                           >
                             <span
-                              className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
-                                checked
-                                  ? 'bg-zinc-200 border-zinc-200 text-[#111113]'
-                                  : 'border-zinc-500'
-                              }`}
+                              className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${checked
+                                ? 'bg-zinc-200 border-zinc-200 text-[#111113]'
+                                : 'border-zinc-500'
+                                }`}
                             >
                               {checked && (
                                 <svg className="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
@@ -1228,14 +1220,12 @@ const CompanyProducts = () => {
                       className="inline-flex items-center gap-3 cursor-pointer"
                     >
                       <span
-                        className={`relative w-10 h-5 rounded-full transition-colors ${
-                          formState.isActive ? 'bg-emerald-500' : 'bg-zinc-600'
-                        }`}
+                        className={`relative w-10 h-5 rounded-full transition-colors ${formState.isActive ? 'bg-emerald-500' : 'bg-zinc-600'
+                          }`}
                       >
                         <span
-                          className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                            formState.isActive ? 'translate-x-5' : 'translate-x-0'
-                          }`}
+                          className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${formState.isActive ? 'translate-x-5' : 'translate-x-0'
+                            }`}
                         />
                       </span>
                       <span className="text-[13px] font-medium text-zinc-200">
@@ -1306,11 +1296,10 @@ const CompanyProducts = () => {
                       key={category}
                       type="button"
                       onClick={() => setActiveCategory(category)}
-                      className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium border transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#F4F4F5] text-[#111113] border-[#F4F4F5]'
-                          : 'bg-[#17171A] text-zinc-300 border-white/[0.08] hover:border-white/[0.16] hover:text-white'
-                      }`}
+                      className={`px-4 py-1.5 rounded-full text-[12.5px] font-medium border transition-colors cursor-pointer ${active
+                        ? 'bg-[#F4F4F5] text-[#111113] border-[#F4F4F5]'
+                        : 'bg-[#17171A] text-zinc-300 border-white/[0.08] hover:border-white/[0.16] hover:text-white'
+                        }`}
                     >
                       {category}
                     </button>
@@ -1319,7 +1308,11 @@ const CompanyProducts = () => {
               </div>
 
               {/* 3-Column Product Cards Grid */}
-              {filteredProducts.length === 0 ? (
+              {loading ? (
+                <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-14 px-6 text-center text-sm text-zinc-400">
+                  Loading products...
+                </div>
+              ) : filteredProducts.length === 0 ? (
                 <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-14 px-6 text-center">
                   <p className="text-sm text-zinc-300 font-medium">No matching products found</p>
                   <button
@@ -1349,16 +1342,14 @@ const CompanyProducts = () => {
                             name={product.name}
                           />
                           <span
-                            className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border backdrop-blur-sm ${
-                              product.isActive
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
-                                : 'bg-zinc-700/60 text-zinc-300 border-zinc-500/40'
-                            }`}
+                            className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border backdrop-blur-sm ${product.isActive
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                              : 'bg-zinc-700/60 text-zinc-300 border-zinc-500/40'
+                              }`}
                           >
                             <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                product.isActive ? 'bg-emerald-400' : 'bg-zinc-400'
-                              }`}
+                              className={`w-1.5 h-1.5 rounded-full ${product.isActive ? 'bg-emerald-400' : 'bg-zinc-400'
+                                }`}
                             />
                             <span>{product.isActive ? 'Active' : 'Inactive'}</span>
                           </span>
