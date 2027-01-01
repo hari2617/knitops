@@ -1,6 +1,7 @@
 import axios from 'axios'
 import React, { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { performLogout, useCurrentUser } from '../../utils/authSession'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/customer/dashboard' },
@@ -515,8 +516,8 @@ const Query = () => {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+  const { user, displayName, firstInitial } = useCurrentUser('Customer', 'C')
 
   const [product, setProduct] = useState(
     preselectedProduct?.name || 'Cotton T-Shirt'
@@ -768,17 +769,19 @@ const Query = () => {
           <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[#141416] border border-white/[0.08]">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-[#D4D4D8] text-[#111113] flex items-center justify-center text-xs font-semibold shrink-0">
-                R
+                {firstInitial}
               </div>
               <div className="min-w-0">
-                <div className="text-[13px] font-medium text-zinc-100 truncate">Rohan Mehta</div>
-                <div className="text-[11px] text-zinc-500 truncate">ABC Garments</div>
+                <div className="text-[13px] font-medium text-zinc-100 truncate">{displayName}</div>
+                <div className="text-[11px] text-zinc-500 truncate">
+                  {user?.phoneNumber || 'Customer Account'}
+                </div>
               </div>
             </div>
             <button
               type="button"
               title="Sign out"
-              onClick={() => setToastMsg('Signed out action (frontend preview).')}
+              onClick={() => performLogout(navigate)}
               className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -837,35 +840,11 @@ const Query = () => {
           <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={() => setNotificationsOpen((prev) => !prev)}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
-              aria-label="Notifications"
-            >
-              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path d="M9.5 17a2.5 2.5 0 0 0 5 0" />
-              </svg>
-            </button>
-
-            {notificationsOpen && (
-              <div className="absolute right-10 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
-                <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                <div className="space-y-2 text-xs text-zinc-400">
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    Your query #Q-1045 has been approved.
-                  </div>
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    Quotation #QT-1032 is ready for review.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
+              onClick={() => performLogout(navigate)}
+              title={`Sign out (${displayName})`}
               className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-[11px] font-semibold text-zinc-200 hover:border-white/[0.22] transition-colors cursor-pointer"
             >
-              RM
+              {firstInitial}
             </button>
           </div>
         </header>

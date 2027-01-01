@@ -242,4 +242,26 @@ router.get('/dashboard', async (req, res) => {
   }
 })
 
+router.get('/products', async (req, res) => {
+  const decoded = getAuthenticatedUser(req)
+  if (!decoded?.userId) {
+    return res.status(401).json({ message: 'Unauthorized. Please log in.' })
+  }
+
+  try {
+    const products = await prisma.product.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: 'desc' },
+    })
+
+    return res.status(200).json({
+      message: 'Successfully fetched products',
+      data: products,
+    })
+  } catch (err) {
+    console.error('Error fetching products:', err)
+    return res.status(500).json({ message: 'Server error' })
+  }
+})
+
 export default router

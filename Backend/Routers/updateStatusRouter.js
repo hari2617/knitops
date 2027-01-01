@@ -73,7 +73,7 @@ async function handleQuotationDecision(req, res, targetStatus) {
             expectedDeliveryDate: quotation.expectedDeliveryDate,
             advanceAmount: 0,
             balanceAmount: quotation.totalQuotedPrice,
-            status: 'ORDER_CONFIRMED',
+            status: 'DELIVERED',
           },
         })
       }

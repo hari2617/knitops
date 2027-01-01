@@ -1,5 +1,7 @@
+import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { performLogout, useCurrentUser } from '../../utils/authSession'
 
 const NAV_GROUPS = [
   [
@@ -12,94 +14,42 @@ const NAV_GROUPS = [
     { id: 'customer-queries', label: 'Customer Queries', path: '/company/customer-queries' },
     { id: 'orders', label: 'Orders', path: '/company/orders' },
   ],
-  [
-    { id: 'settings', label: 'Settings', path: null },
-  ],
 ]
 
 const CATEGORY_FILTERS = ['All Resources', 'Raw Material', 'Machine', 'Workforce']
 const FORM_CATEGORIES = ['Raw Material', 'Machine', 'Workforce']
 
-const INITIAL_RESOURCES = [
-  {
-    id: 'res-cotton-yarn',
-    name: 'Cotton Yarn',
-    category: 'Raw Material',
-    unit: 'kg',
-    currentStock: 2500,
-    reservedStock: 0,
-    minimumStock: 500,
-    dailyCapacity: 0,
-    isActive: true,
-    artworkType: 'cotton-yarn',
-    imageUrl: null,
-  },
-  {
-    id: 'res-polyester-thread',
-    name: 'Polyester Thread',
-    category: 'Raw Material',
-    unit: 'kg',
-    currentStock: 3200,
-    reservedStock: 0,
-    minimumStock: 600,
-    dailyCapacity: 0,
-    isActive: true,
-    artworkType: 'polyester-thread',
-    imageUrl: null,
-  },
-  {
-    id: 'res-knitting-machine',
-    name: 'Knitting Machine',
-    category: 'Machine',
-    unit: 'units',
-    currentStock: 120,
-    reservedStock: 0,
-    minimumStock: 150,
-    dailyCapacity: 120,
-    isActive: true,
-    artworkType: 'knitting-machine',
-    imageUrl: null,
-  },
-  {
-    id: 'res-fabric',
-    name: 'Fabric',
-    category: 'Raw Material',
-    unit: 'm',
-    currentStock: 5000,
-    reservedStock: 0,
-    minimumStock: 1000,
-    dailyCapacity: 0,
-    isActive: true,
-    artworkType: 'fabric',
-    imageUrl: null,
-  },
-  {
-    id: 'res-dye',
-    name: 'Dye',
-    category: 'Raw Material',
-    unit: 'kg',
-    currentStock: 1200,
-    reservedStock: 0,
-    minimumStock: 300,
-    dailyCapacity: 0,
-    isActive: true,
-    artworkType: 'dye',
-    imageUrl: null,
-  },
-  {
-    id: 'res-skilled-operator',
-    name: 'Skilled Operator',
-    category: 'Workforce',
-    unit: '/ day',
-    currentStock: 8,
-    reservedStock: 0,
-    minimumStock: 4,
-    dailyCapacity: 8,
-    isActive: true,
-    artworkType: 'skilled-operator',
-    imageUrl: null,
-  },
-]
+function mapCategoryFromDb(category) {
+  switch (category) {
+    case 'RAW_MATERIAL':
+      return 'Raw Material'
+    case 'MACHINE':
+      return 'Machine'
+    case 'WORKFORCE':
+      return 'Workforce'
+    default:
+      return category || 'Raw Material'
+  }
+}
+
+function normalizeResource(row) {
+  const category = mapCategoryFromDb(row.category)
+  const name = row.name || row.resourceName || 'Resource'
+  return {
+    ...row,
+    id: row.id,
+    name,
+    category,
+    unit: row.unit || 'units',
+    currentStock: Number(row.currentStock ?? 0),
+    reservedStock: Number(row.reservedStock ?? 0),
+    minimumStock: Number(row.minimumStock ?? 0),
+    dailyCapacity: Number(row.dailyCapacity ?? 0),
+    isActive: row.isActive !== undefined ? Boolean(row.isActive) : true,
+    artworkType: row.artworkType || inferArtworkType(category, name),
+    imageUrl: row.imageUrl || null,
+  }
+}
 
 function inferArtworkType(category, name = '') {
   const lower = `${category} ${name}`.toLowerCase()
@@ -428,15 +378,17 @@ const CompanyResources = () => {
   const location = useLocation()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [resources, setResources] = useState(INITIAL_RESOURCES)
+  const [resources, setResources] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [activeCategory, setActiveCategory] = useState('All Resources')
   const [searchQuery, setSearchQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingResourceId, setEditingResourceId] = useState(null)
   const [selectedResource, setSelectedResource] = useState(null)
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+  const { displayName, firstInitial } = useCurrentUser('Company', 'C')
 
   const [formState, setFormState] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
@@ -444,6 +396,29 @@ const CompanyResources = () => {
 
   const searchInputRef = useRef(null)
   const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    const fetchResources = async () => {
+      try {
+        const res = await axios.get(
+          `${import.meta.env.VITE_BACKEND_URL}/company/resources/getall`,
+          { withCredentials: true }
+        )
+        const rows = Array.isArray(res.data?.data) ? res.data.data : []
+        setResources(rows.map(normalizeResource))
+      } catch (err) {
+        console.error(err)
+        if (err.response?.status === 401) {
+          navigate('/login')
+        } else {
+          setToastMsg(err.response?.data?.message || 'Unable to load resources.')
+        }
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchResources()
+  }, [navigate])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -529,8 +504,9 @@ const CompanyResources = () => {
     setShowForm(false)
   }
 
-  const handleSubmitResource = (e) => {
+  const handleSubmitResource = async (e) => {
     e.preventDefault()
+    if (saving) return
     setFormError('')
 
     const name = formState.resourceName.trim()
@@ -555,35 +531,7 @@ const CompanyResources = () => {
     const minimumStock = Number(formState.minimumStock) || 0
     const dailyCapacity = Number(formState.dailyCapacity) || 0
 
-    if (editingResourceId) {
-      setResources((prev) =>
-        prev.map((r) =>
-          r.id === editingResourceId
-            ? {
-                ...r,
-                name,
-                category,
-                unit,
-                currentStock,
-                reservedStock,
-                minimumStock,
-                dailyCapacity,
-                isActive: formState.isActive,
-                artworkType: inferArtworkType(category, name),
-                imageUrl: formState.imagePreviewUrl || null,
-              }
-            : r
-        )
-      )
-      setFormState(EMPTY_FORM)
-      setEditingResourceId(null)
-      setShowForm(false)
-      setToastMsg(`"${name}" updated (frontend preview).`)
-      return
-    }
-
-    const newResource = {
-      id: `res-${Date.now()}`,
+    const payload = {
       name,
       category,
       unit,
@@ -592,25 +540,80 @@ const CompanyResources = () => {
       minimumStock,
       dailyCapacity,
       isActive: formState.isActive,
-      artworkType: inferArtworkType(category, name),
-      imageUrl: formState.imagePreviewUrl || null,
     }
 
-    setResources((prev) => [newResource, ...prev])
-    setFormState(EMPTY_FORM)
-    setShowForm(false)
-    setActiveCategory('All Resources')
-    setToastMsg(`"${name}" added to resources (frontend preview).`)
+    setSaving(true)
+    try {
+      if (editingResourceId) {
+        const res = await axios.patch(
+          `${import.meta.env.VITE_BACKEND_URL}/company/resources/update/${editingResourceId}`,
+          payload,
+          { withCredentials: true }
+        )
+        const updated = res.data?.data
+          ? normalizeResource(res.data.data)
+          : normalizeResource({ id: editingResourceId, ...payload })
+
+        setResources((prev) =>
+          prev.map((r) => (r.id === editingResourceId ? updated : r))
+        )
+        setFormState(EMPTY_FORM)
+        setEditingResourceId(null)
+        setShowForm(false)
+        setToastMsg(res.data?.message || `"${name}" updated successfully.`)
+        return
+      }
+
+      const res = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/company/resources/create`,
+        payload,
+        { withCredentials: true }
+      )
+      const created = res.data?.data
+        ? normalizeResource(res.data.data)
+        : normalizeResource({ id: `res-${Date.now()}`, ...payload })
+
+      setResources((prev) => [created, ...prev])
+      setFormState(EMPTY_FORM)
+      setShowForm(false)
+      setActiveCategory('All Resources')
+      setToastMsg(res.data?.message || `"${name}" added successfully.`)
+    } catch (err) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setFormError(err.response?.data?.message || 'Unable to save resource.')
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const handleToggleResourceStatus = (id) => {
-    setResources((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, isActive: !r.isActive } : r))
-    )
-    setSelectedResource((prev) =>
-      prev && prev.id === id ? { ...prev, isActive: !prev.isActive } : prev
-    )
-    setToastMsg('Resource status updated (frontend preview).')
+  const handleToggleResourceStatus = async (id) => {
+    const target = resources.find((r) => r.id === id)
+    if (!target) return
+    try {
+      const res = await axios.patch(
+        `${import.meta.env.VITE_BACKEND_URL}/company/resources/update/${id}`,
+        { isActive: !target.isActive },
+        { withCredentials: true }
+      )
+      const updated = res.data?.data
+        ? normalizeResource(res.data.data)
+        : { ...target, isActive: !target.isActive }
+
+      setResources((prev) => prev.map((r) => (r.id === id ? updated : r)))
+      setSelectedResource((prev) => (prev && prev.id === id ? updated : prev))
+      setToastMsg(res.data?.message || 'Resource status updated.')
+    } catch (err) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setToastMsg(err.response?.data?.message || 'Unable to update resource status.')
+    }
   }
 
   return (
@@ -702,7 +705,7 @@ const CompanyResources = () => {
               </p>
               <button
                 type="button"
-                onClick={() => setToastMsg('Logout action (frontend preview).')}
+                onClick={() => performLogout(navigate)}
                 className="mt-3 w-full py-2 px-3 rounded-lg bg-[#1F1F23] hover:bg-[#27272C] border border-white/[0.12] text-[12px] font-medium text-zinc-200 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -764,52 +767,14 @@ const CompanyResources = () => {
           <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={() => {
-                setNotificationsOpen((prev) => !prev)
-                setAccountMenuOpen(false)
-              }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
-              aria-label="Notifications"
-            >
-              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path d="M9.5 17a2.5 2.5 0 0 0 5 0" />
-              </svg>
-            </button>
-
-            {notificationsOpen && (
-              <div className="absolute right-24 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
-                <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                <div className="space-y-2 text-xs text-zinc-400">
-                  {resources
-                    .filter((r) => r.currentStock - r.reservedStock < r.minimumStock)
-                    .map((r) => (
-                      <div key={r.id} className="p-2 rounded-lg bg-rose-500/10 text-rose-300">
-                        Low stock alert: {r.name} ({formatStockValue(r.currentStock - r.reservedStock)} {r.unit})
-                      </div>
-                    ))}
-                  {resources.every((r) => r.currentStock - r.reservedStock >= r.minimumStock) && (
-                    <div className="p-2 rounded-lg bg-white/[0.03]">
-                      All resources are above minimum stock levels.
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountMenuOpen((prev) => !prev)
-                setNotificationsOpen(false)
-              }}
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
               className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-full hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               <span className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-zinc-200">
-                R
+                {firstInitial}
               </span>
               <span className="text-[13px] font-medium text-zinc-200 hidden sm:inline">
-                Rahul Textiles
+                {displayName}
               </span>
               <svg className="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m6 9 6 6 6-6" />
@@ -819,7 +784,7 @@ const CompanyResources = () => {
             {accountMenuOpen && (
               <div className="absolute right-0 top-11 z-30 w-44 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-2xl text-xs">
                 <div className="px-3.5 py-2 border-b border-white/[0.07]">
-                  <div className="font-medium text-white">Rahul Textiles</div>
+                  <div className="font-medium text-white truncate">{displayName}</div>
                   <div className="text-zinc-500">Company Portal</div>
                 </div>
                 <button
@@ -836,7 +801,7 @@ const CompanyResources = () => {
                   type="button"
                   onClick={() => {
                     setAccountMenuOpen(false)
-                    setToastMsg('Logout action (frontend preview).')
+                    performLogout(navigate)
                   }}
                   className="w-full text-left px-3.5 py-2 text-zinc-400 hover:text-white hover:bg-white/[0.05] cursor-pointer"
                 >
@@ -1146,9 +1111,14 @@ const CompanyResources = () => {
                   </button>
                   <button
                     type="submit"
-                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 text-[#111113] text-[13px] font-semibold transition-colors cursor-pointer"
+                    disabled={saving}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-60 text-[#111113] text-[13px] font-semibold transition-colors cursor-pointer"
                   >
-                    {editingResourceId ? 'Save Changes' : 'Add Resource'}
+                    {saving
+                      ? 'Saving...'
+                      : editingResourceId
+                        ? 'Save Changes'
+                        : 'Add Resource'}
                   </button>
                 </div>
               </form>
@@ -1209,7 +1179,11 @@ const CompanyResources = () => {
               </div>
 
               {/* 3-Column Resource Cards Grid */}
-              {filteredResources.length === 0 ? (
+              {loading ? (
+                <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-14 px-6 text-center text-sm text-zinc-400">
+                  Loading resources...
+                </div>
+              ) : filteredResources.length === 0 ? (
                 <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-14 px-6 text-center">
                   <p className="text-sm text-zinc-300 font-medium">No matching resources found</p>
                   <button

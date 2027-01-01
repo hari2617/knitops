@@ -1,6 +1,7 @@
 import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { performLogout, useCurrentUser } from '../../utils/authSession'
 
 const NAV_GROUPS = [
   [
@@ -12,9 +13,6 @@ const NAV_GROUPS = [
   [
     { id: 'customer-queries', label: 'Customer Queries', path: '/company/customer-queries' },
     { id: 'orders', label: 'Orders', path: '/company/orders' },
-  ],
-  [
-    { id: 'settings', label: 'Settings', path: null },
   ],
 ]
 
@@ -428,9 +426,9 @@ const CompanyProducts = () => {
   const [showAddForm, setShowAddForm] = useState(false)
   const [editingProductId, setEditingProductId] = useState(null)
   const [selectedProduct, setSelectedProduct] = useState(null)
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+  const { displayName, firstInitial } = useCurrentUser('Company', 'C')
 
   const [formState, setFormState] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
@@ -590,34 +588,46 @@ const CompanyProducts = () => {
     const resolvedFabric = formState.fabric || '100% Cotton'
 
     if (editingProductId) {
-      setProducts((prev) =>
-        prev.map((p) =>
-          p.id === editingProductId
-            ? {
-              ...p,
-              name,
-              category,
-              description,
-              fabric: resolvedFabric,
-              gsm: gsmNum,
-              sizes: resolvedSizes,
-              moq: moqNum,
-              price: priceNum,
-              isActive: formState.isActive,
-              garmentType: inferGarmentType(category, name),
-              imageUrl: formState.imagePreviewUrl || null,
-            }
-            : p
+      try {
+        const response = await axios.patch(
+          `${import.meta.env.VITE_BACKEND_URL}/company/products/update/${editingProductId}`,
+          {
+            productName: name,
+            category,
+            description,
+            fabric: resolvedFabric,
+            gsm: gsmNum,
+            sizes: resolvedSizes,
+            moq: moqNum,
+            price: priceNum,
+            isActive: formState.isActive,
+            imageUrl: formState.imagePreviewUrl || null,
+          },
+          { withCredentials: true }
         )
-      )
 
-      setFormState(EMPTY_FORM)
-      setEditingProductId(null)
-      setShowAddForm(false)
-      setToastMsg(`"${name}" updated (frontend preview).`)
+        const updated = response.data?.data
+          ? normalizeProduct(response.data.data)
+          : null
+
+        if (updated) {
+          setProducts((prev) =>
+            prev.map((p) => (p.id === editingProductId ? updated : p))
+          )
+        }
+        setFormState(EMPTY_FORM)
+        setEditingProductId(null)
+        setShowAddForm(false)
+        setToastMsg(response.data?.message || `"${name}" updated successfully!`)
+      } catch (err) {
+        console.error(err)
+        if (err.response?.status === 401) {
+          navigate('/login')
+          return
+        }
+        setFormError(err.response?.data?.message || 'Unable to update product.')
+      }
       return
-
-
     }
 
     const newProduct = {
@@ -661,14 +671,28 @@ const CompanyProducts = () => {
     }
   }
 
-  const handleToggleProductStatus = (id) => {
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, isActive: !p.isActive } : p))
-    )
-    setSelectedProduct((prev) =>
-      prev && prev.id === id ? { ...prev, isActive: !prev.isActive } : prev
-    )
-    setToastMsg('Product status updated (frontend preview).')
+  const handleToggleProductStatus = async (id) => {
+    const target = products.find((p) => p.id === id)
+    if (!target) return
+    const nextActive = !target.isActive
+    try {
+      const res = await axios.patch(
+        `${import.meta.env.VITE_BACKEND_URL}/company/products/update/${id}`,
+        { isActive: nextActive },
+        { withCredentials: true }
+      )
+      const updated = res.data?.data ? normalizeProduct(res.data.data) : { ...target, isActive: nextActive }
+      setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)))
+      setSelectedProduct((prev) => (prev && prev.id === id ? updated : prev))
+      setToastMsg(res.data?.message || 'Product status updated.')
+    } catch (err) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setToastMsg(err.response?.data?.message || 'Unable to update product status.')
+    }
   }
 
   return (
@@ -760,7 +784,7 @@ const CompanyProducts = () => {
               </p>
               <button
                 type="button"
-                onClick={() => setToastMsg('Logout action (frontend preview).')}
+                onClick={() => performLogout(navigate)}
                 className="mt-3 w-full py-2 px-3 rounded-lg bg-[#1F1F23] hover:bg-[#27272C] border border-white/[0.12] text-[12px] font-medium text-zinc-200 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -822,43 +846,14 @@ const CompanyProducts = () => {
           <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={() => {
-                setNotificationsOpen((prev) => !prev)
-                setAccountMenuOpen(false)
-              }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
-              aria-label="Notifications"
-            >
-              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path d="M9.5 17a2.5 2.5 0 0 0 5 0" />
-              </svg>
-            </button>
-
-            {notificationsOpen && (
-              <div className="absolute right-24 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
-                <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                <div className="space-y-2 text-xs text-zinc-400">
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    {products.length} products currently configured in catalog.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountMenuOpen((prev) => !prev)
-                setNotificationsOpen(false)
-              }}
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
               className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-full hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               <span className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-zinc-200">
-                R
+                {firstInitial}
               </span>
               <span className="text-[13px] font-medium text-zinc-200 hidden sm:inline">
-                Rahul Textiles
+                {displayName}
               </span>
               <svg className="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m6 9 6 6 6-6" />
@@ -868,7 +863,7 @@ const CompanyProducts = () => {
             {accountMenuOpen && (
               <div className="absolute right-0 top-11 z-30 w-44 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-2xl text-xs">
                 <div className="px-3.5 py-2 border-b border-white/[0.07]">
-                  <div className="font-medium text-white">Rahul Textiles</div>
+                  <div className="font-medium text-white truncate">{displayName}</div>
                   <div className="text-zinc-500">Company Portal</div>
                 </div>
                 <button
@@ -885,7 +880,7 @@ const CompanyProducts = () => {
                   type="button"
                   onClick={() => {
                     setAccountMenuOpen(false)
-                    setToastMsg('Logout action (frontend preview).')
+                    performLogout(navigate)
                   }}
                   className="w-full text-left px-3.5 py-2 text-zinc-400 hover:text-white hover:bg-white/[0.05] cursor-pointer"
                 >

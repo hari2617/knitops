@@ -312,7 +312,7 @@ router.post('/verify', async (req, res) => {
           advanceAmount,
           advancePaidAmount: advanceAmount,
           balanceAmount,
-          status: 'ORDER_CONFIRMED',
+          status: 'DELIVERED',
         },
       })
 

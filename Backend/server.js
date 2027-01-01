@@ -6,6 +6,11 @@ import GetDataRouter from './Routers/getDataRouter.js'
 import PaymentRouter from './Routers/paymentRouter.js'
 import updateStatusRouter from './Routers/updateStatusRouter.js'
 import companyProductRouter from './Routers/company/productsRouter.js'
+import companyResourceRouter from './Routers/company/resourcesRouter.js'
+import companyQueryRouter from './Routers/company/queriesRouter.js'
+import companyContractRouter from './Routers/company/contractsRouter.js'
+import companyOrderRouter from './Routers/company/ordersRouter.js'
+import companyDashboardRouter from './Routers/company/dashboardRouter.js'
 
 import cors from 'cors'
 import dotenv from 'dotenv'
@@ -28,6 +33,11 @@ app.use('/data', GetDataRouter)
 app.use('/update', updateStatusRouter)
 app.use('/payment', PaymentRouter)
 app.use('/company/products', companyProductRouter)
+app.use('/company/resources', companyResourceRouter)
+app.use('/company/queries', companyQueryRouter)
+app.use('/company/contracts', companyContractRouter)
+app.use('/company/orders', companyOrderRouter)
+app.use('/company/dashboard', companyDashboardRouter)
 
 
 app.get('/', (req, res) => {

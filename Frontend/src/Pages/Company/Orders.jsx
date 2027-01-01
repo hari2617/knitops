@@ -1,5 +1,7 @@
+import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { performLogout, useCurrentUser } from '../../utils/authSession'
 
 const NAV_GROUPS = [
   [
@@ -12,9 +14,6 @@ const NAV_GROUPS = [
     { id: 'customer-queries', label: 'Customer Queries', path: '/company/customer-queries' },
     { id: 'orders', label: 'Orders', path: '/company/orders' },
   ],
-  [
-    { id: 'settings', label: 'Settings', path: null },
-  ],
 ]
 
 const ORDER_STATUS_OPTIONS = [
@@ -26,89 +25,6 @@ const ORDER_STATUS_OPTIONS = [
   { value: 'CANCELLED', label: 'Cancelled' },
 ]
 
-const INITIAL_ORDERS = [
-  {
-    id: 'ord-1',
-    orderCode: 'ORD-2025-001',
-    quotationCode: 'QTN-2025-042',
-    productName: 'Polo T-Shirt',
-    quantity: 1000,
-    fabricComposition: '100% Cotton',
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    customerName: 'ABC Retail Pvt Ltd',
-    customerPhone: '+91 98765 43210',
-    advancePaidAmount: 50000,
-    balanceAmount: 150000,
-    expectedDeliveryDate: '2026-01-30',
-    status: 'ORDER_CONFIRMED',
-    companyRemarks:
-      'As per agreed quotation. Kindly confirm the delivery schedule.',
-    paymentDate: 'Dec 20, 2025',
-    transactionId: 'PAY-987654',
-    invoiceNumber: 'INV-2025-001',
-  },
-  {
-    id: 'ord-2',
-    orderCode: 'ORD-2025-002',
-    quotationCode: 'QTN-2025-038',
-    productName: 'Cotton T-Shirt',
-    quantity: 1500,
-    fabricComposition: '100% Combed Cotton',
-    sizes: ['S', 'M', 'L', 'XL'],
-    customerName: 'XYZ Fashion Co.',
-    customerPhone: '+91 91234 56789',
-    advancePaidAmount: 75000,
-    balanceAmount: 75000,
-    expectedDeliveryDate: '2026-02-10',
-    status: 'ORDER_CONFIRMED',
-    companyRemarks:
-      'Logo screen printing approved. Knitting scheduled for Unit 2.',
-    paymentDate: 'Dec 18, 2025',
-    transactionId: 'PAY-984312',
-    invoiceNumber: 'INV-2025-002',
-  },
-  {
-    id: 'ord-3',
-    orderCode: 'ORD-2025-003',
-    quotationCode: 'QTN-2025-036',
-    productName: 'Crew Neck Sweatshirt',
-    quantity: 2000,
-    fabricComposition: 'Cotton Blend',
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    customerName: 'Global Knitwear Ltd.',
-    customerPhone: '+91 99887 66554',
-    advancePaidAmount: 100000,
-    balanceAmount: 200000,
-    expectedDeliveryDate: '2026-02-20',
-    status: 'IN_PRODUCTION',
-    companyRemarks:
-      '280 GSM fleece dyeing completed. Stitching line active.',
-    paymentDate: 'Dec 15, 2025',
-    transactionId: 'PAY-981045',
-    invoiceNumber: 'INV-2025-003',
-  },
-  {
-    id: 'ord-4',
-    orderCode: 'ORD-2025-004',
-    quotationCode: 'QTN-2025-034',
-    productName: 'Hoodie',
-    quantity: 600,
-    fabricComposition: 'Cotton Fleece Blend',
-    sizes: ['S', 'M', 'L', 'XL'],
-    customerName: 'Trend Fabrics',
-    customerPhone: '+91 90123 45678',
-    advancePaidAmount: 40000,
-    balanceAmount: 60000,
-    expectedDeliveryDate: '2026-02-25',
-    status: 'DELIVERED',
-    companyRemarks:
-      'Final quality inspection passed and dispatched via road freight.',
-    paymentDate: 'Dec 10, 2025',
-    transactionId: 'PAY-978820',
-    invoiceNumber: 'INV-2025-004',
-  },
-]
-
 function formatINR(value) {
   const num = Number(value)
   if (!Number.isFinite(num)) return '₹0'
@@ -117,13 +33,44 @@ function formatINR(value) {
 
 function formatDate(dateStr) {
   if (!dateStr) return '—'
-  const d = new Date(`${dateStr}T00:00:00`)
-  if (Number.isNaN(d.getTime())) return dateStr
+  const str = String(dateStr).trim()
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(str) ? new Date(`${str}T00:00:00`) : new Date(str)
+  if (Number.isNaN(d.getTime())) return str
   return d.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   })
+}
+
+function normalizeCompanyOrder(row) {
+  const sizes = Array.isArray(row.sizes) ? row.sizes : []
+  const quotationCode =
+    row.query?.queryCode ||
+    (row.quotationId ? `QTN-${String(row.quotationId).slice(0, 8).toUpperCase()}` : '—')
+
+  return {
+    id: row.id,
+    orderCode: row.orderCode || row.id,
+    quotationCode,
+    productName: row.productName || row.query?.product?.productName || 'Custom Garment',
+    quantity: Number(row.quantity) || 0,
+    fabricComposition: row.fabricComposition || '—',
+    sizes,
+    customerName: row.customer?.name || 'Customer',
+    customerPhone: row.customer?.phoneNumber || '—',
+    advancePaidAmount: Number(row.advancePaidAmount ?? row.advanceAmount ?? 0),
+    balanceAmount: Number(row.balanceAmount ?? 0),
+    expectedDeliveryDate: row.expectedDeliveryDate || '',
+    status: row.status || 'DELIVERED',
+    companyRemarks:
+      row.quotation?.companyRemarks ||
+      'Confirmed customer manufacturing order.',
+    paymentDate: formatDate(row.createdAt),
+    transactionId: row.invoiceNumber || `ORD-${String(row.id).slice(0, 8).toUpperCase()}`,
+    invoiceNumber: row.invoiceNumber || row.orderCode || '',
+    acceptedOrder: row.acceptedOrder || null,
+  }
 }
 
 function getStatusBadge(status) {
@@ -263,15 +210,45 @@ const CompanyOrders = () => {
   const location = useLocation()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [orders, setOrders] = useState(INITIAL_ORDERS)
+  const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [updatingOrderId, setUpdatingOrderId] = useState(null)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
-  const [expandedOrderId, setExpandedOrderId] = useState(INITIAL_ORDERS[0].id)
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [expandedOrderId, setExpandedOrderId] = useState(null)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+  const { displayName, firstInitial } = useCurrentUser('Company', 'C')
 
   const searchInputRef = useRef(null)
+
+  useEffect(() => {
+    const fetchOrders = async () => {
+      try {
+        const res = await axios.get(
+          `${import.meta.env.VITE_BACKEND_URL}/company/orders/getall`,
+          { withCredentials: true }
+        )
+        const rows = Array.isArray(res.data?.data) ? res.data.data : []
+        const normalized = rows.map(normalizeCompanyOrder)
+        setOrders(normalized)
+        if (normalized.length > 0) {
+          setExpandedOrderId(normalized[0].id)
+        }
+      } catch (err) {
+        console.error(err)
+        if (err.response?.status === 401) {
+          navigate('/login')
+        } else {
+          setToastMsg(err.response?.data?.message || 'Unable to load orders.')
+        }
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchOrders()
+  }, [navigate])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -333,12 +310,38 @@ const CompanyOrders = () => {
     setExpandedOrderId((prev) => (prev === id ? null : id))
   }
 
-  const handleStatusChange = (orderId, nextStatus) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
-    )
-    const label = getStatusBadge(nextStatus).label
-    setToastMsg(`Order status updated to "${label}" (frontend preview).`)
+  const handleStatusChange = async (orderId, nextStatus) => {
+    if (updatingOrderId) return
+    setUpdatingOrderId(orderId)
+    try {
+      const res = await axios.patch(
+        `${import.meta.env.VITE_BACKEND_URL}/company/orders/update-status/${orderId}`,
+        { status: nextStatus },
+        { withCredentials: true }
+      )
+      const updatedRaw = res.data?.data
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (o.id !== orderId) return o
+          return updatedRaw
+            ? normalizeCompanyOrder({ ...o, ...updatedRaw })
+            : { ...o, status: nextStatus }
+        })
+      )
+      setToastMsg(
+        res.data?.message ||
+          `Order status updated to "${getStatusBadge(nextStatus).label}".`
+      )
+    } catch (err) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setToastMsg(err.response?.data?.message || 'Unable to update order status.')
+    } finally {
+      setUpdatingOrderId(null)
+    }
   }
 
   const handleDownloadInvoice = (order, e) => {
@@ -480,7 +483,7 @@ const CompanyOrders = () => {
               </p>
               <button
                 type="button"
-                onClick={() => setToastMsg('Logout action (frontend preview).')}
+                onClick={() => performLogout(navigate)}
                 className="mt-3 w-full py-2 px-3 rounded-lg bg-[#1F1F23] hover:bg-[#27272C] border border-white/[0.12] text-[12px] font-medium text-zinc-200 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -542,43 +545,14 @@ const CompanyOrders = () => {
           <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={() => {
-                setNotificationsOpen((prev) => !prev)
-                setAccountMenuOpen(false)
-              }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
-              aria-label="Notifications"
-            >
-              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path d="M9.5 17a2.5 2.5 0 0 0 5 0" />
-              </svg>
-            </button>
-
-            {notificationsOpen && (
-              <div className="absolute right-24 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
-                <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                <div className="space-y-2 text-xs text-zinc-400">
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    {stats.inProduction} active orders awaiting production or delivery.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountMenuOpen((prev) => !prev)
-                setNotificationsOpen(false)
-              }}
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
               className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-full hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               <span className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-zinc-200">
-                R
+                {firstInitial}
               </span>
               <span className="text-[13px] font-medium text-zinc-200 hidden sm:inline">
-                Rahul Textiles
+                {displayName}
               </span>
               <svg className="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m6 9 6 6 6-6" />
@@ -588,7 +562,7 @@ const CompanyOrders = () => {
             {accountMenuOpen && (
               <div className="absolute right-0 top-11 z-30 w-44 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-2xl text-xs">
                 <div className="px-3.5 py-2 border-b border-white/[0.07]">
-                  <div className="font-medium text-white">Rahul Textiles</div>
+                  <div className="font-medium text-white truncate">{displayName}</div>
                   <div className="text-zinc-500">Company Portal</div>
                 </div>
                 <button
@@ -605,7 +579,7 @@ const CompanyOrders = () => {
                   type="button"
                   onClick={() => {
                     setAccountMenuOpen(false)
-                    setToastMsg('Logout action (frontend preview).')
+                    performLogout(navigate)
                   }}
                   className="w-full text-left px-3.5 py-2 text-zinc-400 hover:text-white hover:bg-white/[0.05] cursor-pointer"
                 >
@@ -726,7 +700,11 @@ const CompanyOrders = () => {
                 <div className="text-right">Action</div>
               </div>
 
-              {filteredOrders.length === 0 ? (
+              {loading ? (
+                <div className="py-14 px-6 text-center text-sm text-zinc-400">
+                  Loading orders...
+                </div>
+              ) : filteredOrders.length === 0 ? (
               <div className="py-14 px-6 text-center">
                 <p className="text-sm text-zinc-300 font-medium">No matching orders found</p>
                 <button
@@ -906,17 +884,18 @@ const CompanyOrders = () => {
                                 {order.companyRemarks}
                               </p>
 
-                              <div className="pt-1 flex items-center gap-2">
+                              <div className="pt-1 flex flex-wrap items-center gap-2">
                                 <span className="text-[11.5px] text-zinc-400">
                                   Update Status:
                                 </span>
                                 <select
                                   value={order.status}
+                                  disabled={updatingOrderId === order.id}
                                   onChange={(e) =>
                                     handleStatusChange(order.id, e.target.value)
                                   }
                                   onClick={(e) => e.stopPropagation()}
-                                  className="rounded-lg bg-[#1A1A1F] border border-white/[0.1] px-2.5 py-1 text-[11.5px] text-zinc-100 outline-none cursor-pointer"
+                                  className="rounded-lg bg-[#1A1A1F] border border-white/[0.1] px-2.5 py-1 text-[11.5px] text-zinc-100 outline-none cursor-pointer disabled:opacity-60"
                                 >
                                   {ORDER_STATUS_OPTIONS.map((opt) => (
                                     <option
@@ -928,6 +907,27 @@ const CompanyOrders = () => {
                                     </option>
                                   ))}
                                 </select>
+
+                                {order.acceptedOrder ? (
+                                  <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-[10.5px] text-indigo-300">
+                                    Accepted Orders: {order.acceptedOrder.remainingQuantity}/
+                                    {order.acceptedOrder.totalQuantity} pcs left
+                                  </span>
+                                ) : (
+                                  order.status === 'ORDER_CONFIRMED' && (
+                                    <button
+                                      type="button"
+                                      disabled={updatingOrderId === order.id}
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        handleStatusChange(order.id, 'ORDER_CONFIRMED')
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-[11px] font-medium text-emerald-300 cursor-pointer"
+                                    >
+                                      Add to Accepted Orders
+                                    </button>
+                                  )
+                                )}
                               </div>
                             </div>
 

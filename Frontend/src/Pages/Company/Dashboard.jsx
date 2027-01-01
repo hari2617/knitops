@@ -1,5 +1,7 @@
+import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { getDisplayInitial, getDisplayName, performLogout } from '../../utils/authSession'
 
 const NAV_GROUPS = [
   [
@@ -12,163 +14,67 @@ const NAV_GROUPS = [
     { id: 'customer-queries', label: 'Customer Queries', path: '/company/customer-queries' },
     { id: 'orders', label: 'Orders', path: '/company/orders' },
   ],
-  [
-    { id: 'settings', label: 'Settings', path: null },
-  ],
 ]
 
-const KPI_DATA = {
-  'Last 6 Months': [
-    {
-      id: 'total-queries',
-      label: 'Total Queries',
-      value: 24,
-      points: [14, 18, 17, 21, 20, 26],
-    },
-    {
-      id: 'total-orders',
-      label: 'Total Orders',
-      value: 18,
-      points: [9, 13, 12, 15, 16, 22],
-    },
-    {
-      id: 'pending-response',
-      label: 'Pending Response',
-      value: 6,
-      points: [8, 10, 9, 12, 11, 15],
-    },
-    {
-      id: 'pending-delivery',
-      label: 'Pending Delivery',
-      value: 8,
-      points: [7, 11, 10, 14, 12, 17],
-    },
-  ],
-  'Last 3 Months': [
-    {
-      id: 'total-queries',
-      label: 'Total Queries',
-      value: 14,
-      points: [16, 19, 18, 22, 21, 25],
-    },
-    {
-      id: 'total-orders',
-      label: 'Total Orders',
-      value: 11,
-      points: [10, 13, 14, 16, 17, 20],
-    },
-    {
-      id: 'pending-response',
-      label: 'Pending Response',
-      value: 4,
-      points: [6, 8, 7, 10, 9, 12],
-    },
-    {
-      id: 'pending-delivery',
-      label: 'Pending Delivery',
-      value: 5,
-      points: [6, 9, 8, 11, 10, 14],
-    },
-  ],
-  'Last 12 Months': [
-    {
-      id: 'total-queries',
-      label: 'Total Queries',
-      value: 52,
-      points: [12, 18, 22, 25, 30, 38],
-    },
-    {
-      id: 'total-orders',
-      label: 'Total Orders',
-      value: 39,
-      points: [8, 14, 19, 23, 28, 35],
-    },
-    {
-      id: 'pending-response',
-      label: 'Pending Response',
-      value: 9,
-      points: [7, 11, 10, 13, 12, 16],
-    },
-    {
-      id: 'pending-delivery',
-      label: 'Pending Delivery',
-      value: 11,
-      points: [8, 12, 11, 15, 14, 19],
-    },
-  ],
+const GLOBAL_PERIOD_MONTHS = {
+  'Last 3 Months': 3,
+  'Last 6 Months': 6,
+  'Last 12 Months': 12,
 }
 
-const TREND_SERIES = {
-  '6 Months': [
-    { month: 'Jul', orders: 4, delivered: 2 },
-    { month: 'Aug', orders: 8.5, delivered: 5.8 },
-    { month: 'Sep', orders: 10.5, delivered: 7.4 },
-    { month: 'Oct', orders: 10.5, delivered: 7 },
-    { month: 'Nov', orders: 13, delivered: 9.5 },
-    { month: 'Dec', orders: 18, delivered: 14 },
-  ],
-  '3 Months': [
-    { month: 'Oct', orders: 10.5, delivered: 7 },
-    { month: 'Nov', orders: 13, delivered: 9.5 },
-    { month: 'Dec', orders: 18, delivered: 14 },
-  ],
-  '12 Months': [
-    { month: 'Feb', orders: 3, delivered: 2 },
-    { month: 'Apr', orders: 6, delivered: 4.5 },
-    { month: 'Jun', orders: 7.5, delivered: 5.5 },
-    { month: 'Aug', orders: 8.5, delivered: 5.8 },
-    { month: 'Oct', orders: 10.5, delivered: 7 },
-    { month: 'Dec', orders: 18, delivered: 14 },
-  ],
+const CHART_PERIOD_MONTHS = {
+  '3 Months': 3,
+  '6 Months': 6,
+  '12 Months': 12,
 }
 
-const ORDER_STATUS_SEGMENTS = [
-  { label: 'Confirmed', count: 10, color: '#D4D4D8', dotColor: '#A1A1AA' },
-  { label: 'In Production', count: 5, color: '#71717A', dotColor: '#71717A' },
-  { label: 'Shipped', count: 3, color: '#A1A1AA', dotColor: '#D4D4D8' },
-]
+function getMonthKey(dateInput) {
+  if (!dateInput) return null
+  const d = new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return null
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
 
-const RECENT_ACTIVITIES = [
-  {
-    id: 'act-1',
-    text: 'Order #ORD-2025-189922 has been confirmed',
-    time: 'Dec 23, 2026 • 10:24 AM',
-    badge: 'Confirmed',
-  },
-  {
-    id: 'act-2',
-    text: 'New quotation response sent for QRY-2025-0125',
-    time: 'Dec 23, 2026 • 09:15 AM',
-    badge: 'Responded',
-  },
-  {
-    id: 'act-3',
-    text: 'Production started for Order #ORD-2025-189921',
-    time: 'Dec 22, 2026 • 06:32 PM',
-    badge: 'In Progress',
-  },
-]
+function getMonthRangeBuckets(monthCount, nowDate) {
+  const buckets = []
+  for (let i = monthCount - 1; i >= 0; i -= 1) {
+    const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - i, 1)
+    buckets.push({
+      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+      month: d.toLocaleDateString('en-US', { month: 'short' }),
+      orders: 0,
+      delivered: 0,
+    })
+  }
+  return buckets
+}
 
-const UPCOMING_DELIVERIES = [
-  {
-    id: 'ORD-2025-045',
-    product: 'T-Shirt',
-    dueDate: 'Dec 26, 2026',
-    status: 'On Track',
-  },
-  {
-    id: 'ORD-2025-044',
-    product: 'Polo Shirt',
-    dueDate: 'Dec 27, 2026',
-    status: 'Delayed',
-  },
-  {
-    id: 'ORD-2025-043',
-    product: 'Hoodie',
-    dueDate: 'Dec 28, 2026',
-    status: 'On Track',
-  },
-]
+function formatDateTime(dateInput) {
+  if (!dateInput) return '—'
+  const d = new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return '—'
+  const datePart = d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+  const timePart = d.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  return `${datePart} • ${timePart}`
+}
+
+function formatShortDate(dateInput) {
+  if (!dateInput) return '—'
+  const d = new Date(dateInput)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
 
 function NavIcon({ id, active }) {
   const stroke = active ? '#FFFFFF' : '#8E8E95'
@@ -598,11 +504,56 @@ const CompanyDashboard = () => {
   const [chartPeriod, setChartPeriod] = useState('6 Months')
   const [chartPeriodOpen, setChartPeriodOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
 
+  const [loading, setLoading] = useState(true)
+  const [referenceNow, setReferenceNow] = useState(() => new Date())
+  const [dashboardData, setDashboardData] = useState({
+    user: null,
+    queries: [],
+    orders: [],
+    contracts: [],
+  })
+
   const searchInputRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    axios
+      .get(`${import.meta.env.VITE_BACKEND_URL}/company/dashboard`, {
+        withCredentials: true,
+      })
+      .then((res) => {
+        if (!active) return
+        const payload = res.data?.data || {}
+        setReferenceNow(new Date())
+        setDashboardData({
+          user: payload.user || null,
+          queries: Array.isArray(payload.queries) ? payload.queries : [],
+          orders: Array.isArray(payload.orders) ? payload.orders : [],
+          contracts: Array.isArray(payload.contracts) ? payload.contracts : [],
+        })
+      })
+      .catch((err) => {
+        if (!active) return
+        const status = err.response?.status
+        if (status === 401) {
+          navigate('/login')
+        } else if (status === 403) {
+          navigate('/customer/dashboard')
+        } else {
+          setToastMsg(err.response?.data?.message || 'Unable to load dashboard data.')
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [navigate])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -621,29 +572,220 @@ const CompanyDashboard = () => {
     return () => clearTimeout(timer)
   }, [toastMsg])
 
-  const kpis = KPI_DATA[globalPeriod]
-  const trendData = TREND_SERIES[chartPeriod]
+  const displayName = getDisplayName(dashboardData.user, 'Company')
+  const firstInitial = getDisplayInitial(dashboardData.user, 'C')
+
+  const kpis = useMemo(() => {
+    const months = GLOBAL_PERIOD_MONTHS[globalPeriod] || 6
+    const now = referenceNow
+    const currentStart = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1)
+    const buckets = getMonthRangeBuckets(months, now)
+    const bucketIdxByKey = Object.fromEntries(buckets.map((b, i) => [b.key, i]))
+
+    const countSeries = (items, getDate) => {
+      let count = 0
+      const points = new Array(months).fill(0)
+      items.forEach((item) => {
+        const raw = getDate(item)
+        if (!raw) return
+        const d = new Date(raw)
+        if (Number.isNaN(d.getTime())) return
+        if (d >= currentStart && d <= now) {
+          count += 1
+          const idx = bucketIdxByKey[getMonthKey(d)]
+          if (idx !== undefined) points[idx] += 1
+        }
+      })
+      return { count, points }
+    }
+
+    const queryStats = countSeries(dashboardData.queries, (q) => q.submittedAt)
+    const orderStats = countSeries(dashboardData.orders, (o) => o.createdAt)
+    const pendingQueries = dashboardData.queries.filter(
+      (q) => q.status === 'QUERY_SENT' || q.status === 'UNDER_REVIEW'
+    )
+    const pendingQueryStats = countSeries(pendingQueries, (q) => q.submittedAt)
+    const pendingDeliveryOrders = dashboardData.orders.filter(
+      (o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED'
+    )
+    const pendingDeliveryStats = countSeries(pendingDeliveryOrders, (o) => o.createdAt)
+
+    return [
+      {
+        id: 'total-queries',
+        label: 'Total Queries',
+        value: queryStats.count,
+        points: queryStats.points,
+        path: '/company/customer-queries',
+      },
+      {
+        id: 'total-orders',
+        label: 'Total Orders',
+        value: orderStats.count,
+        points: orderStats.points,
+        path: '/company/orders',
+      },
+      {
+        id: 'pending-response',
+        label: 'Pending Response',
+        value: pendingQueries.length,
+        points: pendingQueryStats.points,
+        path: '/company/customer-queries',
+      },
+      {
+        id: 'pending-delivery',
+        label: 'Pending Delivery',
+        value: pendingDeliveryOrders.length,
+        points: pendingDeliveryStats.points,
+        path: '/company/orders',
+      },
+    ]
+  }, [dashboardData.queries, dashboardData.orders, globalPeriod, referenceNow])
+
+  const trendData = useMemo(() => {
+    const months = CHART_PERIOD_MONTHS[chartPeriod] || 6
+    const buckets = getMonthRangeBuckets(months, referenceNow)
+    const byKey = Object.fromEntries(buckets.map((b) => [b.key, b]))
+
+    dashboardData.orders.forEach((order) => {
+      const cKey = getMonthKey(order.createdAt)
+      if (cKey && byKey[cKey]) byKey[cKey].orders += 1
+      if (order.status === 'DELIVERED') {
+        const dKey = getMonthKey(order.deliveredAt || order.updatedAt || order.createdAt)
+        if (dKey && byKey[dKey]) byKey[dKey].delivered += 1
+      }
+    })
+
+    return buckets
+  }, [dashboardData.orders, chartPeriod, referenceNow])
+
+  const orderStatusSegments = useMemo(() => {
+    const orders = dashboardData.orders
+    return [
+      {
+        label: 'Confirmed',
+        count: orders.filter((o) => o.status === 'ORDER_CONFIRMED').length,
+        color: '#D4D4D8',
+        dotColor: '#A1A1AA',
+      },
+      {
+        label: 'In Production',
+        count: orders.filter(
+          (o) => o.status === 'IN_PRODUCTION' || o.status === 'QUALITY_CHECK'
+        ).length,
+        color: '#71717A',
+        dotColor: '#71717A',
+      },
+      {
+        label: 'Delivered / Shipped',
+        count: orders.filter(
+          (o) => o.status === 'DELIVERED' || o.status === 'SHIPPED'
+        ).length,
+        color: '#A1A1AA',
+        dotColor: '#D4D4D8',
+      },
+    ]
+  }, [dashboardData.orders])
+
+  const recentActivities = useMemo(() => {
+    const events = []
+
+    dashboardData.orders.forEach((o) => {
+      const ts = o.updatedAt || o.createdAt
+      const badgeMap = {
+        ORDER_CONFIRMED: 'Confirmed',
+        IN_PRODUCTION: 'In Production',
+        QUALITY_CHECK: 'Quality Check',
+        SHIPPED: 'Shipped',
+        DELIVERED: 'Delivered',
+        CANCELLED: 'Cancelled',
+      }
+      events.push({
+        id: `ord-${o.id}`,
+        text: `Order #${o.orderCode} (${o.productName} • ${o.quantity} pcs)`,
+        time: formatDateTime(ts),
+        sortTs: new Date(ts).getTime() || 0,
+        badge: badgeMap[o.status] || o.status,
+        path: '/company/orders',
+      })
+    })
+
+    dashboardData.queries.forEach((q) => {
+      const ts = q.quotation?.respondedAt || q.updatedAt || q.submittedAt
+      const label = q.quotation
+        ? `Quotation sent for ${q.queryCode} (${q.customer?.name || 'Customer'})`
+        : `New query ${q.queryCode} from ${q.customer?.name || 'Customer'}`
+      events.push({
+        id: `qry-${q.id}`,
+        text: label,
+        time: formatDateTime(ts),
+        sortTs: new Date(ts).getTime() || 0,
+        badge: q.quotation ? 'Responded' : 'Query',
+        path: '/company/customer-queries',
+      })
+    })
+
+    dashboardData.contracts.forEach((c) => {
+      const ts = c.createdAt
+      events.push({
+        id: `con-${c.id}`,
+        text: `Contract ${c.contractCode} assigned to ${c.contractor?.name || 'Contractor'}`,
+        time: formatDateTime(ts),
+        sortTs: new Date(ts).getTime() || 0,
+        badge: c.status,
+        path: '/company/contracts',
+      })
+    })
+
+    return events.sort((a, b) => b.sortTs - a.sortTs).slice(0, 6)
+  }, [dashboardData.orders, dashboardData.queries, dashboardData.contracts])
+
+  const upcomingDeliveries = useMemo(() => {
+    const todayMidnight = new Date(
+      referenceNow.getFullYear(),
+      referenceNow.getMonth(),
+      referenceNow.getDate()
+    )
+    return dashboardData.orders
+      .filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED')
+      .sort(
+        (a, b) =>
+          new Date(a.expectedDeliveryDate || 0).getTime() -
+          new Date(b.expectedDeliveryDate || 0).getTime()
+      )
+      .slice(0, 6)
+      .map((o) => {
+        const due = o.expectedDeliveryDate ? new Date(o.expectedDeliveryDate) : null
+        const delayed = due && !Number.isNaN(due.getTime()) && due < todayMidnight
+        return {
+          id: o.orderCode,
+          product: o.productName,
+          dueDate: formatShortDate(o.expectedDeliveryDate),
+          status: delayed ? 'Delayed' : 'On Track',
+        }
+      })
+  }, [dashboardData.orders, referenceNow])
 
   const filteredActivities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return RECENT_ACTIVITIES
-    return RECENT_ACTIVITIES.filter(
+    if (!q) return recentActivities.slice(0, 4)
+    return recentActivities.filter(
       (item) =>
         item.text.toLowerCase().includes(q) || item.badge.toLowerCase().includes(q)
     )
-  }, [searchQuery])
+  }, [recentActivities, searchQuery])
 
   const filteredDeliveries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return UPCOMING_DELIVERIES
-    return UPCOMING_DELIVERIES.filter(
+    if (!q) return upcomingDeliveries
+    return upcomingDeliveries.filter(
       (item) =>
         item.id.toLowerCase().includes(q) ||
         item.product.toLowerCase().includes(q) ||
         item.status.toLowerCase().includes(q) ||
         item.dueDate.toLowerCase().includes(q)
     )
-  }, [searchQuery])
+  }, [upcomingDeliveries, searchQuery])
 
   return (
     <div className="min-h-screen bg-[#0B0B0D] text-zinc-100 flex font-sans antialiased selection:bg-zinc-700 selection:text-white">
@@ -736,7 +878,7 @@ const CompanyDashboard = () => {
               </p>
               <button
                 type="button"
-                onClick={() => setToastMsg('Logout action (frontend preview).')}
+                onClick={() => performLogout(navigate)}
                 className="mt-3 w-full py-2 px-3 rounded-lg bg-[#1F1F23] hover:bg-[#27272C] border border-white/[0.12] text-[12px] font-medium text-zinc-200 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -796,46 +938,14 @@ const CompanyDashboard = () => {
           <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={() => {
-                setNotificationsOpen((prev) => !prev)
-                setAccountMenuOpen(false)
-              }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
-              aria-label="Notifications"
-            >
-              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path d="M9.5 17a2.5 2.5 0 0 0 5 0" />
-              </svg>
-            </button>
-
-            {notificationsOpen && (
-              <div className="absolute right-24 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
-                <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                <div className="space-y-2 text-xs text-zinc-400">
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    Order #ORD-2025-189922 confirmed by customer.
-                  </div>
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    6 queries pending quotation response.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountMenuOpen((prev) => !prev)
-                setNotificationsOpen(false)
-              }}
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
               className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-full hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               <span className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-zinc-200">
-                R
+                {firstInitial}
               </span>
               <span className="text-[13px] font-medium text-zinc-200 hidden sm:inline">
-                Rahul Textiles
+                {displayName}
               </span>
               <svg className="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m6 9 6 6 6-6" />
@@ -845,24 +955,14 @@ const CompanyDashboard = () => {
             {accountMenuOpen && (
               <div className="absolute right-0 top-11 z-30 w-44 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-2xl text-xs">
                 <div className="px-3.5 py-2 border-b border-white/[0.07]">
-                  <div className="font-medium text-white">Rahul Textiles</div>
+                  <div className="font-medium text-white truncate">{displayName}</div>
                   <div className="text-zinc-500">Company Portal</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     setAccountMenuOpen(false)
-                    setToastMsg('Settings page will be wired next.')
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-zinc-300 hover:bg-white/[0.05] cursor-pointer"
-                >
-                  Settings
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccountMenuOpen(false)
-                    setToastMsg('Logout action (frontend preview).')
+                    performLogout(navigate)
                   }}
                   className="w-full text-left px-3.5 py-2 text-zinc-400 hover:text-white hover:bg-white/[0.05] cursor-pointer"
                 >
@@ -879,7 +979,7 @@ const CompanyDashboard = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-[22px] sm:text-[25px] font-semibold text-white tracking-tight">
-                Welcome back, Rahul Textiles!
+                Welcome back, {loading ? '...' : displayName}!
               </h1>
               <p className="text-[13px] text-zinc-400 mt-0.5">
                 Here&apos;s an overview of your manufacturing journey with KnitOps.
@@ -904,7 +1004,7 @@ const CompanyDashboard = () => {
 
               {globalPeriodOpen && (
                 <div className="absolute right-0 mt-1.5 z-20 w-40 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-xl">
-                  {Object.keys(KPI_DATA).map((period) => (
+                  {Object.keys(GLOBAL_PERIOD_MONTHS).map((period) => (
                     <button
                       key={period}
                       type="button"
@@ -931,7 +1031,7 @@ const CompanyDashboard = () => {
             {kpis.map((kpi) => (
               <div
                 key={kpi.id}
-                onClick={() => setToastMsg(`${kpi.label}: ${kpi.value} (frontend preview).`)}
+                onClick={() => navigate(kpi.path)}
                 className="rounded-xl bg-[#151517] border border-white/[0.07] hover:border-white/[0.12] px-5 py-4 flex items-end justify-between gap-3 transition-colors cursor-pointer"
               >
                 <div>
@@ -975,7 +1075,7 @@ const CompanyDashboard = () => {
 
                   {chartPeriodOpen && (
                     <div className="absolute right-0 mt-1.5 z-20 w-32 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-xl">
-                      {Object.keys(TREND_SERIES).map((period) => (
+                      {Object.keys(CHART_PERIOD_MONTHS).map((period) => (
                         <button
                           key={period}
                           type="button"
@@ -1021,7 +1121,7 @@ const CompanyDashboard = () => {
                 <h2 className="text-[15px] font-semibold text-white">Order Status</h2>
               </div>
 
-              <OrderStatusDonut segments={ORDER_STATUS_SEGMENTS} />
+              <OrderStatusDonut segments={orderStatusSegments} />
             </div>
           </section>
 
@@ -1038,7 +1138,7 @@ const CompanyDashboard = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setToastMsg('Full activity log will be wired next.')}
+                  onClick={() => navigate('/company/orders')}
                   className="text-[12px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
                 >
                   View All →
@@ -1052,7 +1152,7 @@ const CompanyDashboard = () => {
                   filteredActivities.map((item) => (
                     <div
                       key={item.id}
-                      onClick={() => setToastMsg(`${item.text} (frontend preview).`)}
+                      onClick={() => navigate(item.path)}
                       className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1 cursor-pointer group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -1091,7 +1191,7 @@ const CompanyDashboard = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setToastMsg('Orders page will be wired next.')}
+                  onClick={() => navigate('/company/orders')}
                   className="text-[12px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
                 >
                   View All →
@@ -1121,9 +1221,7 @@ const CompanyDashboard = () => {
                         return (
                           <tr
                             key={order.id}
-                            onClick={() =>
-                              setToastMsg(`Order ${order.id} (${order.product}) — ${order.status}.`)
-                            }
+                            onClick={() => navigate('/company/orders')}
                             className="hover:bg-white/[0.02] transition-colors cursor-pointer"
                           >
                             <td className="py-3 pr-3 font-medium text-zinc-200 whitespace-nowrap">

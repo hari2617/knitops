@@ -588,7 +588,6 @@ const Dashboard = () => {
   const [chartPeriod, setChartPeriod] = useState('6 Months')
   const [chartPeriodOpen, setChartPeriodOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
 
   const [loading, setLoading] = useState(true)
@@ -670,7 +669,6 @@ const Dashboard = () => {
 
   const userName = dashboardData.user?.name || 'Customer'
   const firstName = userName.trim().split(/\s+/)[0] || 'Customer'
-  const userInitials = getInitials(userName)
   const userFirstInitial = userName.trim().charAt(0).toUpperCase() || 'C'
   const userSubtitle =
     dashboardData.user?.customerType === 'ORGANIZATION'
@@ -1149,50 +1147,11 @@ const Dashboard = () => {
           <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={() => setNotificationsOpen((prev) => !prev)}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer relative"
-              aria-label="Notifications"
-            >
-              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path d="M9.5 17a2.5 2.5 0 0 0 5 0" />
-              </svg>
-            </button>
-
-            {notificationsOpen && (
-              <div className="absolute right-10 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
-                <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                {recentActivity.length === 0 ? (
-                  <div className="p-2 rounded-lg bg-white/[0.03] text-xs text-zinc-400">
-                    No notifications yet.
-                  </div>
-                ) : (
-                  <div className="space-y-2 text-xs text-zinc-400">
-                    {recentActivity.slice(0, 3).map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => {
-                          setNotificationsOpen(false)
-                          navigate(item.path)
-                        }}
-                        className="p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] cursor-pointer transition-colors"
-                      >
-                        <div>{item.text}</div>
-                        <div className="text-[10.5px] text-zinc-500 mt-0.5">{item.time}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <button
-              type="button"
               onClick={handleSignOut}
-              title={userName}
+              title={`Sign out (${userName})`}
               className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-[11px] font-semibold text-zinc-200 hover:border-white/[0.22] transition-colors cursor-pointer"
             >
-              {userInitials}
+              {userFirstInitial}
             </button>
           </div>
         </header>

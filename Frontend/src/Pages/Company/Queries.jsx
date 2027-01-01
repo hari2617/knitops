@@ -1,5 +1,7 @@
+import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { performLogout, useCurrentUser } from '../../utils/authSession'
 
 const NAV_GROUPS = [
   [
@@ -12,9 +14,6 @@ const NAV_GROUPS = [
     { id: 'customer-queries', label: 'Customer Queries', path: '/company/customer-queries' },
     { id: 'orders', label: 'Orders', path: '/company/orders' },
   ],
-  [
-    { id: 'settings', label: 'Settings', path: null },
-  ],
 ]
 
 const FILTER_TABS = [
@@ -25,158 +24,82 @@ const FILTER_TABS = [
   { value: 'CLOSED', label: 'Closed' },
 ]
 
-// Simulated resource & contractor availability snapshot (frontend preview; backend will compute from DB)
-const INITIAL_QUERIES = [
-  {
-    id: 'qry-1',
-    queryCode: 'QRY-2026-1045',
-    customerName: 'Acme Textiles Pvt Ltd',
-    location: 'Karnataka, India',
-    productName: 'Cotton T-Shirt',
-    quantity: 5000,
-    fabricComposition: '100% Cotton',
-    gsm: 180,
-    sizes: ['S', 'M', 'L', 'XL', 'XXL'],
-    colors: ['White', 'Navy Blue'],
-    customization: 'Logo Print',
-    proposedDeliveryDate: '2026-01-30',
-    submittedAt: '2025-12-26',
-    additionalRequirements:
-      'Please provide the best quotation for 5,000 pcs with logo print.\nNeed delivery by Jan 30, 2026.',
-    status: 'QUOTATION_RECEIVED',
-    feasibilityCheck: {
-      canFulfill: true,
-      resourceStatus: 'All required cotton yarn & dye stock available (3,200 kg available / 1,450 kg required).',
-      contractorStatus: '2 contractors available (combined capacity 450 pcs/day).',
-      suggestedDeliveryDate: '2026-01-28',
-      reason: 'Based on current resource stock and contractor capacity, we can complete this order by the requested date.',
-    },
-    quotation: {
-      expectedDeliveryDate: '2026-01-28',
-      quotedUnitPrice: 450,
-      totalQuotedPrice: 2250000,
-      companyRemarks:
-        'We are pleased to offer the above quotation. Looking forward to your confirmation.',
-    },
-  },
-  {
-    id: 'qry-2',
-    queryCode: 'QRY-2026-1044',
-    customerName: 'Fashion Hub',
-    location: 'Tamil Nadu, India',
-    productName: 'Polo T-Shirt',
-    quantity: 2000,
-    fabricComposition: '100% Cotton Piqué',
-    gsm: 220,
-    sizes: ['S', 'M', 'L', 'XL'],
-    colors: ['Navy Blue', 'Black'],
-    customization: 'Chest Embroidery',
-    proposedDeliveryDate: '2026-02-05',
-    submittedAt: '2025-12-25',
-    additionalRequirements:
-      'Collar tipping in white. Individual polybag packaging required.',
-    status: 'UNDER_REVIEW',
-    feasibilityCheck: {
-      canFulfill: true,
-      resourceStatus: 'Cotton Piqué fabric and embroidery thread in stock (1,800 m available / 1,200 m required).',
-      contractorStatus: 'Suresh Textiles available (200 pcs/day, needs ~10 production days).',
-      suggestedDeliveryDate: '2026-02-02',
-      reason: 'Based on current resource stock and contractor capacity, we can complete this order before the requested date.',
-    },
-    quotation: null,
-  },
-  {
-    id: 'qry-3',
-    queryCode: 'QRY-2026-1043',
-    customerName: 'Global Knitwear Co',
-    location: 'Gujarat, India',
-    productName: 'Hoodie',
-    quantity: 3000,
-    fabricComposition: 'Cotton Fleece Blend',
-    gsm: 320,
-    sizes: ['M', 'L', 'XL', 'XXL'],
-    colors: ['Charcoal', 'Burgundy'],
-    customization: 'Puff Print + Woven Label',
-    proposedDeliveryDate: '2026-01-04',
-    submittedAt: '2025-12-24',
-    additionalRequirements:
-      'Urgent winter batch requirement. Heavy 320 GSM brushed fleece needed.',
-    status: 'QUERY_SENT',
-    feasibilityCheck: {
-      canFulfill: false,
-      resourceStatus: '320 GSM Fleece stock short by 450 kg (1,100 kg available / 1,550 kg required).',
-      contractorStatus: 'Available contractor capacity is 180 pcs/day (requires ~17 production days, exceeds requested Jan 04 date).',
-      suggestedDeliveryDate: '2026-01-16',
-      reason: 'We cannot complete 3,000 pcs by Jan 04, 2026 due to fleece stock deficit and contractor line capacity. Earliest feasible delivery is Jan 16, 2026.',
-    },
-    quotation: null,
-  },
-  {
-    id: 'qry-4',
-    queryCode: 'QRY-2026-1042',
-    customerName: 'Urban Styles',
-    location: 'Maharashtra, India',
-    productName: 'Crew Neck Sweatshirt',
-    quantity: 1500,
-    fabricComposition: 'Cotton Blend',
-    gsm: 280,
-    sizes: ['S', 'M', 'L', 'XL'],
-    colors: ['Heather Grey', 'Black'],
-    customization: 'None',
-    proposedDeliveryDate: '2026-01-22',
-    submittedAt: '2025-12-22',
-    additionalRequirements: 'Pre-shrunk wash finish requested.',
-    status: 'QUOTATION_ACCEPTED',
-    feasibilityCheck: {
-      canFulfill: true,
-      resourceStatus: 'French Terry stock & ribbed trims available.',
-      contractorStatus: 'Ramesh Kumar assigned (250 pcs/day capacity).',
-      suggestedDeliveryDate: '2026-01-20',
-      reason: 'Based on current resource stock and contractor capacity, we can complete this order by the requested date.',
-    },
-    quotation: {
-      expectedDeliveryDate: '2026-01-20',
-      quotedUnitPrice: 720,
-      totalQuotedPrice: 1080000,
-      companyRemarks: 'Confirmed with pre-shrunk enzyme wash.',
-    },
-  },
-  {
-    id: 'qry-5',
-    queryCode: 'QRY-2026-1041',
-    customerName: 'WearWell Fabrics',
-    location: 'Delhi, India',
-    productName: 'Custom Knitwear',
-    quantity: 1000,
-    fabricComposition: 'Organic Cotton',
-    gsm: 240,
-    sizes: ['S', 'M', 'L'],
-    colors: ['Olive', 'Sand'],
-    customization: 'Custom Neck Tape',
-    proposedDeliveryDate: '2026-01-02',
-    submittedAt: '2025-12-20',
-    additionalRequirements: 'GOTS certified organic yarn required with custom woven neck tape.',
-    status: 'QUERY_SENT',
-    feasibilityCheck: {
-      canFulfill: false,
-      resourceStatus: 'Organic cotton yarn shipment arrives in 5 days; current stock insufficient.',
-      contractorStatus: 'Karthik Garments booked until Jan 03, 2026.',
-      suggestedDeliveryDate: '2026-01-14',
-      reason: 'We cannot meet the Jan 02, 2026 delivery date because organic yarn replenishment and contractor slots open after Jan 03, 2026.',
-    },
-    quotation: null,
-  },
-]
+function parseSafeDate(val) {
+  if (!val) return null
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val
+  const str = String(val).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const d = new Date(`${str}T00:00:00`)
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  const d = new Date(str)
+  return Number.isNaN(d.getTime()) ? null : d
+}
 
 function formatDate(dateStr) {
-  if (!dateStr) return '—'
-  const d = new Date(`${dateStr}T00:00:00`)
-  if (Number.isNaN(d.getTime())) return dateStr
+  const d = parseSafeDate(dateStr)
+  if (!d) return dateStr || '—'
   return d.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   })
+}
+
+function toDateInputValue(val) {
+  const d = parseSafeDate(val)
+  if (!d) return ''
+  return d.toISOString().slice(0, 10)
+}
+
+function isValidHexColor(val) {
+  return typeof val === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(val.trim())
+}
+
+function normalizeQuery(row) {
+  const customerName = row.customer?.name || row.customerName || 'Customer'
+  const location =
+    row.customer?.customerProfile?.shippingAddress ||
+    row.customer?.customerProfile?.billingAddress ||
+    row.customer?.phoneNumber ||
+    row.location ||
+    'Customer Account'
+
+  const productName = row.product?.productName || row.productName || 'Custom Garment'
+  const fabricComposition = row.fabricComposition || row.product?.fabric || '—'
+  const gsm = row.gsm ?? row.product?.gsm ?? null
+  const sizes = Array.isArray(row.sizes) ? row.sizes : []
+  const colors = Array.isArray(row.colors) ? row.colors : []
+
+  const quotation = row.quotation
+    ? {
+        id: row.quotation.id,
+        expectedDeliveryDate: toDateInputValue(row.quotation.expectedDeliveryDate),
+        quotedUnitPrice: Number(row.quotation.quotedUnitPrice) || 0,
+        totalQuotedPrice: Number(row.quotation.totalQuotedPrice) || 0,
+        companyRemarks: row.quotation.companyRemarks || '',
+      }
+    : null
+
+  return {
+    ...row,
+    id: row.id,
+    queryCode: row.queryCode || row.id,
+    customerName,
+    location,
+    productName,
+    quantity: Number(row.quantity) || 0,
+    fabricComposition,
+    gsm,
+    sizes,
+    colors,
+    customization: row.customization || 'None',
+    proposedDeliveryDate: toDateInputValue(row.proposedDeliveryDate),
+    submittedAt: row.submittedAt,
+    additionalRequirements: row.additionalRequirements || '',
+    status: row.status || 'QUERY_SENT',
+    quotation,
+  }
 }
 
 function getStatusBadge(status) {
@@ -338,13 +261,16 @@ const CompanyQueries = () => {
   const location = useLocation()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [queries, setQueries] = useState(INITIAL_QUERIES)
+  const [queries, setQueries] = useState([])
+  const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [customerSearch, setCustomerSearch] = useState('')
   const [selectedQueryId, setSelectedQueryId] = useState(null)
 
   const [analysedById, setAnalysedById] = useState({})
+  const [analysing, setAnalysing] = useState(false)
+  const [sendingQuote, setSendingQuote] = useState(false)
   const [quoteForm, setQuoteForm] = useState({
     expectedDeliveryDate: '',
     quotedUnitPrice: '',
@@ -352,11 +278,35 @@ const CompanyQueries = () => {
   })
   const [formError, setFormError] = useState('')
 
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+  const { displayName, firstInitial } = useCurrentUser('Company', 'C')
 
   const searchInputRef = useRef(null)
+
+  useEffect(() => {
+    const fetchQueries = async () => {
+      try {
+        const res = await axios.get(
+          `${import.meta.env.VITE_BACKEND_URL}/company/queries/getall`,
+          { withCredentials: true }
+        )
+        const rows = Array.isArray(res.data?.data) ? res.data.data : []
+        setQueries(rows.map(normalizeQuery))
+      } catch (err) {
+        console.error(err)
+        if (err.response?.status === 401) {
+          navigate('/login')
+        } else {
+          setToastMsg(err.response?.data?.message || 'Unable to load customer queries.')
+        }
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchQueries()
+  }, [navigate])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -436,31 +386,51 @@ const CompanyQueries = () => {
     })
   }
 
-  const handleRunAnalysis = () => {
-    if (!selectedQuery) return
-    const check = selectedQuery.feasibilityCheck
-    setAnalysedById((prev) => ({
-      ...prev,
-      [selectedQuery.id]: check,
-    }))
+  const handleRunAnalysis = async () => {
+    if (!selectedQuery || analysing) return
+    setAnalysing(true)
+    try {
+      const res = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/company/queries/${selectedQuery.id}/analyse`,
+        {},
+        { withCredentials: true }
+      )
+      const check = res.data?.data
+      if (!check) {
+        setToastMsg('Unable to complete feasibility analysis.')
+        return
+      }
 
-    if (check?.suggestedDeliveryDate && !selectedQuery.quotation) {
-      setQuoteForm((prev) => ({
+      setAnalysedById((prev) => ({
         ...prev,
-        expectedDeliveryDate: check.suggestedDeliveryDate,
-        companyRemarks: check.canFulfill
-          ? 'We are pleased to offer the above quotation. Looking forward to your confirmation.'
-          : `Due to current resource & contractor schedule, earliest delivery is ${formatDate(
-              check.suggestedDeliveryDate
-            )}.`,
+        [selectedQuery.id]: check,
       }))
-    }
 
-    setToastMsg(
-      check?.canFulfill
-        ? 'Analysis complete: Resources & contractor capacity available.'
-        : 'Analysis complete: Cannot meet requested date with current capacity.'
-    )
+      if (check.suggestedDeliveryDate && !selectedQuery.quotation) {
+        setQuoteForm((prev) => ({
+          ...prev,
+          expectedDeliveryDate: check.suggestedDeliveryDate,
+          companyRemarks: check.canFulfill
+            ? 'We are pleased to offer the above quotation. Looking forward to your confirmation.'
+            : `Feasibility note: ${check.reason}`,
+        }))
+      }
+
+      setToastMsg(
+        check.canFulfill
+          ? 'Analysis passed: Resources, contractors, and machines are available.'
+          : 'Analysis flagged shortages/constraints — see details below.'
+      )
+    } catch (err) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setToastMsg(err.response?.data?.message || 'Unable to run feasibility analysis.')
+    } finally {
+      setAnalysing(false)
+    }
   }
 
   const totalQuotedPrice = useMemo(() => {
@@ -470,9 +440,9 @@ const CompanyQueries = () => {
     return Math.round(unit * selectedQuery.quantity * 100) / 100
   }, [quoteForm.quotedUnitPrice, selectedQuery])
 
-  const handleSendQuotation = (e) => {
+  const handleSendQuotation = async (e) => {
     e.preventDefault()
-    if (!selectedQuery) return
+    if (!selectedQuery || sendingQuote) return
     setFormError('')
 
     const unitPrice = Number(quoteForm.quotedUnitPrice)
@@ -485,27 +455,63 @@ const CompanyQueries = () => {
       return
     }
 
-    const total = Math.round(unitPrice * selectedQuery.quantity * 100) / 100
     const remarks = quoteForm.companyRemarks.trim()
-
-    setQueries((prev) =>
-      prev.map((q) =>
-        q.id === selectedQuery.id
-          ? {
-              ...q,
-              status: 'QUOTATION_RECEIVED',
-              quotation: {
-                expectedDeliveryDate: quoteForm.expectedDeliveryDate,
-                quotedUnitPrice: unitPrice,
-                totalQuotedPrice: total,
-                companyRemarks: remarks,
-              },
-            }
-          : q
+    setSendingQuote(true)
+    try {
+      const res = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/company/queries/${selectedQuery.id}/quotation`,
+        {
+          expectedDeliveryDate: quoteForm.expectedDeliveryDate,
+          quotedUnitPrice: unitPrice,
+          companyRemarks: remarks,
+        },
+        { withCredentials: true }
       )
-    )
 
-    setToastMsg(`Quotation sent to ${selectedQuery.customerName} (frontend preview).`)
+      const savedQuotation = res.data?.data?.quotation
+      const savedStatus = res.data?.data?.query?.status || 'QUOTATION_RECEIVED'
+
+      setQueries((prev) =>
+        prev.map((q) =>
+          q.id === selectedQuery.id
+            ? {
+                ...q,
+                status: savedStatus,
+                quotation: savedQuotation
+                  ? {
+                      id: savedQuotation.id,
+                      expectedDeliveryDate: toDateInputValue(
+                        savedQuotation.expectedDeliveryDate
+                      ),
+                      quotedUnitPrice: Number(savedQuotation.quotedUnitPrice) || unitPrice,
+                      totalQuotedPrice: Number(savedQuotation.totalQuotedPrice) || 0,
+                      companyRemarks: savedQuotation.companyRemarks || remarks,
+                    }
+                  : {
+                      expectedDeliveryDate: quoteForm.expectedDeliveryDate,
+                      quotedUnitPrice: unitPrice,
+                      totalQuotedPrice:
+                        Math.round(unitPrice * selectedQuery.quantity * 100) / 100,
+                      companyRemarks: remarks,
+                    },
+              }
+            : q
+        )
+      )
+
+      setToastMsg(
+        res.data?.message || `Quotation sent to ${selectedQuery.customerName}.`
+      )
+    } catch (err) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setFormError(err.response?.data?.message || 'Unable to send quotation.')
+    } finally {
+      setSendingQuote(false)
+    }
   }
 
   const activeAnalysis = selectedQuery ? analysedById[selectedQuery.id] || null : null
@@ -599,7 +605,7 @@ const CompanyQueries = () => {
               </p>
               <button
                 type="button"
-                onClick={() => setToastMsg('Logout action (frontend preview).')}
+                onClick={() => performLogout(navigate)}
                 className="mt-3 w-full py-2 px-3 rounded-lg bg-[#1F1F23] hover:bg-[#27272C] border border-white/[0.12] text-[12px] font-medium text-zinc-200 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -661,43 +667,14 @@ const CompanyQueries = () => {
           <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={() => {
-                setNotificationsOpen((prev) => !prev)
-                setAccountMenuOpen(false)
-              }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
-              aria-label="Notifications"
-            >
-              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path d="M9.5 17a2.5 2.5 0 0 0 5 0" />
-              </svg>
-            </button>
-
-            {notificationsOpen && (
-              <div className="absolute right-24 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
-                <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                <div className="space-y-2 text-xs text-zinc-400">
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    {stats.pendingReview} customer queries awaiting feasibility check &amp; quotation.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountMenuOpen((prev) => !prev)
-                setNotificationsOpen(false)
-              }}
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
               className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-full hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               <span className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-zinc-200">
-                R
+                {firstInitial}
               </span>
               <span className="text-[13px] font-medium text-zinc-200 hidden sm:inline">
-                Rahul Textiles
+                {displayName}
               </span>
               <svg className="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m6 9 6 6 6-6" />
@@ -707,7 +684,7 @@ const CompanyQueries = () => {
             {accountMenuOpen && (
               <div className="absolute right-0 top-11 z-30 w-44 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-2xl text-xs">
                 <div className="px-3.5 py-2 border-b border-white/[0.07]">
-                  <div className="font-medium text-white">Rahul Textiles</div>
+                  <div className="font-medium text-white truncate">{displayName}</div>
                   <div className="text-zinc-500">Company Portal</div>
                 </div>
                 <button
@@ -724,7 +701,7 @@ const CompanyQueries = () => {
                   type="button"
                   onClick={() => {
                     setAccountMenuOpen(false)
-                    setToastMsg('Logout action (frontend preview).')
+                    performLogout(navigate)
                   }}
                   className="w-full text-left px-3.5 py-2 text-zinc-400 hover:text-white hover:bg-white/[0.05] cursor-pointer"
                 >
@@ -801,14 +778,21 @@ const CompanyQueries = () => {
 
                   <button
                     type="button"
+                    disabled={analysing}
                     onClick={handleRunAnalysis}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-[12.5px] font-semibold transition-colors cursor-pointer shadow-sm"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 text-white text-[12.5px] font-semibold transition-colors cursor-pointer shadow-sm"
                   >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <circle cx="11" cy="11" r="7" />
                       <path d="m20 20-3.5-3.5" />
                     </svg>
-                    <span>{activeAnalysis ? 'Re-run Analyse' : 'Analyse'}</span>
+                    <span>
+                      {analysing
+                        ? 'Analysing...'
+                        : activeAnalysis
+                          ? 'Re-run Analyse'
+                          : 'Analyse'}
+                    </span>
                   </button>
                 </div>
 
@@ -820,7 +804,7 @@ const CompanyQueries = () => {
                   <div className="flex items-center justify-between md:justify-start gap-4">
                     <span className="text-zinc-400 w-32 shrink-0">Sizes</span>
                     <span className="font-medium text-white">
-                      {selectedQuery.sizes.join(', ')}
+                      {selectedQuery.sizes.length > 0 ? selectedQuery.sizes.join(', ') : '—'}
                     </span>
                   </div>
 
@@ -832,8 +816,20 @@ const CompanyQueries = () => {
                   </div>
                   <div className="flex items-center justify-between md:justify-start gap-4">
                     <span className="text-zinc-400 w-32 shrink-0">Colors</span>
-                    <span className="font-medium text-white">
-                      {selectedQuery.colors.join(', ')}
+                    <span className="font-medium text-white flex items-center flex-wrap gap-2">
+                      {selectedQuery.colors.length === 0
+                        ? '—'
+                        : selectedQuery.colors.map((c, idx) => (
+                            <span key={`${c}-${idx}`} className="inline-flex items-center gap-1.5">
+                              {isValidHexColor(c) && (
+                                <span
+                                  className="inline-block w-3 h-3 rounded-full border border-white/30"
+                                  style={{ backgroundColor: c.trim() }}
+                                />
+                              )}
+                              <span>{c}</span>
+                            </span>
+                          ))}
                     </span>
                   </div>
 
@@ -850,7 +846,9 @@ const CompanyQueries = () => {
 
                   <div className="flex items-center justify-between md:justify-start gap-4">
                     <span className="text-zinc-400 w-32 shrink-0">GSM</span>
-                    <span className="font-medium text-white">{selectedQuery.gsm} GSM</span>
+                    <span className="font-medium text-white">
+                      {selectedQuery.gsm != null ? `${selectedQuery.gsm} GSM` : '—'}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between md:justify-start gap-4">
                     <span className="text-zinc-400 w-32 shrink-0">Delivery Date</span>
@@ -907,15 +905,48 @@ const CompanyQueries = () => {
                           activeAnalysis.canFulfill ? 'text-emerald-300' : 'text-rose-300'
                         }`}
                       >
-                        Stock &amp; Contractor Analysis
+                        Resources, Machines &amp; Contractor Analysis
                       </h3>
                       <p className="text-[13px] text-zinc-200 leading-relaxed">
                         {activeAnalysis.reason}
                       </p>
-                      <div className="text-[12px] text-zinc-300/90 space-y-0.5 pt-1">
-                        <div>• {activeAnalysis.resourceStatus}</div>
-                        <div>• {activeAnalysis.contractorStatus}</div>
+                      <div className="text-[12px] space-y-1 pt-1">
+                        <div className={activeAnalysis.checks?.resources?.ok === false ? 'text-rose-300' : 'text-emerald-300/90'}>
+                          • <strong>Resources:</strong> {activeAnalysis.resourceStatus}
+                        </div>
+                        <div className={activeAnalysis.checks?.machines?.ok === false ? 'text-rose-300' : 'text-emerald-300/90'}>
+                          • <strong>Machines:</strong> {activeAnalysis.machineStatus || 'Checked'}
+                        </div>
+                        <div className={activeAnalysis.checks?.contractors?.ok === false ? 'text-rose-300' : 'text-emerald-300/90'}>
+                          • <strong>Contractors:</strong> {activeAnalysis.contractorStatus}
+                        </div>
                       </div>
+                      {Array.isArray(activeAnalysis.requirementBreakdown) &&
+                        activeAnalysis.requirementBreakdown.length > 0 && (
+                          <div className="pt-2 flex flex-wrap gap-1.5">
+                            {activeAnalysis.requirementBreakdown.map((item) => (
+                              <span
+                                key={item.resourceId}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium ${
+                                  item.ok
+                                    ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-200'
+                                    : 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                                }`}
+                              >
+                                <span>{item.name}:</span>
+                                <span>
+                                  {Number(item.needed).toLocaleString('en-IN')} /{' '}
+                                  {Number(item.available).toLocaleString('en-IN')} {item.unit}
+                                </span>
+                                {!item.ok && (
+                                  <span className="text-rose-300 font-semibold">
+                                    (-{Number(item.shortfall).toLocaleString('en-IN')})
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       <div className="flex items-center gap-2 text-[12.5px] text-zinc-200 pt-1">
                         <svg className="w-4 h-4 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
                           <rect x="3" y="4" width="18" height="17" rx="2" />
@@ -953,10 +984,11 @@ const CompanyQueries = () => {
                   </div>
                   <button
                     type="button"
+                    disabled={analysing}
                     onClick={handleRunAnalysis}
-                    className="self-start sm:self-auto shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-[12.5px] font-semibold transition-colors cursor-pointer"
+                    className="self-start sm:self-auto shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 text-white text-[12.5px] font-semibold transition-colors cursor-pointer"
                   >
-                    <span>Analyse</span>
+                    <span>{analysing ? 'Analysing...' : 'Analyse'}</span>
                   </button>
                 </section>
               )}
@@ -1198,7 +1230,11 @@ const CompanyQueries = () => {
 
               {/* Queries List */}
               <section className="space-y-3">
-                {filteredQueries.length === 0 ? (
+                {loading ? (
+                  <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-14 px-6 text-center text-sm text-zinc-400">
+                    Loading customer queries...
+                  </div>
+                ) : filteredQueries.length === 0 ? (
                   <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-14 px-6 text-center">
                     <p className="text-sm text-zinc-300 font-medium">
                       No matching customer queries found

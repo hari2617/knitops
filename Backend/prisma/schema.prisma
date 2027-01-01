@@ -95,6 +95,7 @@ model Product {
 
     resourceRequirements ProductResourceRequirement[]
     contracts Contract[]
+    acceptedOrders AcceptedOrder[]
 
 
   isActive Boolean @default(true) @map("is_active")
@@ -205,9 +206,11 @@ model Order {
   balanceAmount     Decimal @map("balance_amount") @db.Decimal(14, 2)
 
   // Production tracking
-  status             OrderStatus @default(ORDER_CONFIRMED)
+  status             OrderStatus @default(DELIVERED)
   productionProgress Int         @default(0) @map("production_progress")
   manufacturingUnit  String?     @map("manufacturing_unit")
+
+  acceptedOrder AcceptedOrder?
 
   // Invoice
   invoiceNumber      String?   @unique @map("invoice_number")
@@ -248,6 +251,7 @@ model Resource {
   isActive      Boolean          @default(true)
 
   productRequirements ProductResourceRequirement[]
+  contractAllocations ContractResourceAllocation[]
 
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
@@ -325,6 +329,29 @@ model ContractorWorker {
   @@map("contractor_workers")
 }
 
+model AcceptedOrder {
+  id                   String   @id @default(uuid()) @db.Uuid
+  orderId              String   @unique @map("order_id") @db.Uuid
+  orderCode            String   @unique @map("order_code")
+  productId            String?  @map("product_id") @db.Uuid
+  productName          String   @map("product_name")
+  customerName         String   @map("customer_name")
+  totalQuantity        Int      @map("total_quantity")
+  remainingQuantity    Int      @map("remaining_quantity")
+  expectedDeliveryDate DateTime @map("expected_delivery_date")
+  acceptedAt           DateTime @default(now()) @map("accepted_at")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  order     Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  contracts Contract[]
+
+  @@index([productId])
+  @@index([remainingQuantity])
+  @@map("accepted_orders")
+}
+
 model Contract {
   id                String         @id @default(uuid()) @db.Uuid
   contractCode      String         @unique
@@ -332,6 +359,7 @@ model Contract {
 
   contractorId      String         @db.Uuid
   productId         String         @db.Uuid
+  acceptedOrderId   String?        @map("accepted_order_id") @db.Uuid
 
   assignedQuantity Int
   completedQuantity Int            @default(0)
@@ -344,6 +372,8 @@ model Contract {
 
   contractor        Contractor     @relation(fields: [contractorId], references: [id])
   product           Product        @relation(fields: [productId], references: [id])
+  acceptedOrder     AcceptedOrder? @relation(fields: [acceptedOrderId], references: [id], onDelete: SetNull)
+  resourceAllocations ContractResourceAllocation[]
 
 
   createdAt         DateTime       @default(now())
@@ -351,6 +381,24 @@ model Contract {
 
   @@index([contractorId])
   @@index([productId])
+  @@index([acceptedOrderId])
   @@index([status])
   @@map("contracts")
+}
+
+model ContractResourceAllocation {
+  id               String   @id @default(uuid()) @db.Uuid
+  contractId       String   @map("contract_id") @db.Uuid
+  resourceId       String   @map("resource_id") @db.Uuid
+  quantityDeducted Decimal  @map("quantity_deducted") @db.Decimal(12, 3)
+
+  contract         Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  resource         Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@unique([contractId, resourceId])
+  @@index([resourceId])
+  @@map("contract_resource_allocations")
 }

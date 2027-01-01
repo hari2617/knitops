@@ -1,5 +1,7 @@
+import axios from 'axios'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { performLogout, useCurrentUser } from '../../utils/authSession'
 
 const NAV_GROUPS = [
   [
@@ -11,9 +13,6 @@ const NAV_GROUPS = [
   [
     { id: 'customer-queries', label: 'Customer Queries', path: '/company/customer-queries' },
     { id: 'orders', label: 'Orders', path: '/company/orders' },
-  ],
-  [
-    { id: 'settings', label: 'Settings', path: null },
   ],
 ]
 
@@ -39,122 +38,29 @@ const FILTER_TABS = [
   { value: 'CANCELLED', label: 'Cancelled' },
 ]
 
-// Reference lists matching Prisma Contractor & Product models (frontend preview until backend API is wired)
-const SAMPLE_CONTRACTORS = [
-  {
-    id: 'ctr-1',
-    name: 'Ramesh Kumar',
-    mobile: '+91 98765 43210',
-    address: 'Tirupur Unit A, Tamil Nadu',
-    dailyCapacity: 250,
-  },
-  {
-    id: 'ctr-2',
-    name: 'Suresh Textiles',
-    mobile: '+91 98422 11890',
-    address: 'Avinashi Road, Tirupur',
-    dailyCapacity: 200,
-  },
-  {
-    id: 'ctr-3',
-    name: 'Karthik Garments',
-    mobile: '+91 97890 65432',
-    address: 'Palladam Industrial Estate',
-    dailyCapacity: 180,
-  },
-]
+function parseSafeDate(val) {
+  if (!val) return null
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val
+  const str = String(val).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const d = new Date(`${str}T00:00:00`)
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  const d = new Date(str)
+  return Number.isNaN(d.getTime()) ? null : d
+}
 
-const SAMPLE_PRODUCTS = [
-  { id: 'prd-1', productName: 'Cotton T-Shirt', artworkType: 'polo-navy' },
-  { id: 'prd-2', productName: 'Crew Neck Sweatshirt', artworkType: 'sweatshirt-grey' },
-  { id: 'prd-3', productName: 'Hoodie', artworkType: 'hoodie-charcoal' },
-  { id: 'prd-4', productName: 'Long Sleeve T-Shirt', artworkType: 'longsleeve-white' },
-  { id: 'prd-5', productName: 'Polo T-Shirt', artworkType: 'polo-navy' },
-]
-
-const INITIAL_CONTRACTS = [
-  {
-    id: 'con-1',
-    contractCode: 'CON-2026-001',
-    contractName: 'Cotton T-Shirt Production',
-    contractorId: 'ctr-1',
-    productId: 'prd-1',
-    assignedQuantity: 2000,
-    completedQuantity: 800,
-    dailyCapacity: 200,
-    startDate: '2026-12-20',
-    deliveryDate: '2026-12-30',
-    status: 'IN_PROGRESS',
-    remarks: 'Prioritize export-grade stitching and 180 GSM combed cotton inspection.',
-  },
-  {
-    id: 'con-2',
-    contractCode: 'CON-2026-002',
-    contractName: 'Crew Neck Sweatshirt Production',
-    contractorId: 'ctr-2',
-    productId: 'prd-2',
-    assignedQuantity: 1500,
-    completedQuantity: 0,
-    dailyCapacity: 150,
-    startDate: '2026-12-24',
-    deliveryDate: '2027-01-05',
-    status: 'ASSIGNED',
-    remarks: 'Ribbed cuffs and collar yarn batch #B-412 allocated.',
-  },
-  {
-    id: 'con-3',
-    contractCode: 'CON-2026-003',
-    contractName: 'Hoodie Production',
-    contractorId: 'ctr-3',
-    productId: 'prd-3',
-    assignedQuantity: 1200,
-    completedQuantity: 0,
-    dailyCapacity: 120,
-    startDate: '2027-01-10',
-    deliveryDate: '2027-01-20',
-    status: 'DRAFT',
-    remarks: 'Awaiting final drawstring eyelet approval.',
-  },
-  {
-    id: 'con-4',
-    contractCode: 'CON-2026-004',
-    contractName: 'Long Sleeve T-Shirt Production',
-    contractorId: 'ctr-1',
-    productId: 'prd-4',
-    assignedQuantity: 800,
-    completedQuantity: 800,
-    dailyCapacity: 100,
-    startDate: '2026-12-01',
-    deliveryDate: '2026-12-10',
-    status: 'COMPLETED',
-    remarks: 'Final QC passed with zero defects.',
-  },
-  {
-    id: 'con-5',
-    contractCode: 'CON-2026-005',
-    contractName: 'Polo T-Shirt Production',
-    contractorId: 'ctr-2',
-    productId: 'prd-5',
-    assignedQuantity: 1000,
-    completedQuantity: 1000,
-    dailyCapacity: 125,
-    startDate: '2026-12-03',
-    deliveryDate: '2026-12-14',
-    status: 'COMPLETED',
-    remarks: 'Delivered to main warehouse.',
-  },
-]
+function toDateInputValue(val) {
+  const d = parseSafeDate(val)
+  if (!d) return ''
+  return d.toISOString().slice(0, 10)
+}
 
 function formatDuration(startVal, endVal) {
   if (!startVal && !endVal) return '—'
-  const parse = (v) => {
-    if (!v) return null
-    const d = new Date(`${v}T00:00:00`)
-    return Number.isNaN(d.getTime()) ? new Date(v) : d
-  }
-  const s = parse(startVal)
-  const e = parse(endVal)
-  if (!s || Number.isNaN(s.getTime()) || !e || Number.isNaN(e.getTime())) {
+  const s = parseSafeDate(startVal)
+  const e = parseSafeDate(endVal)
+  if (!s || !e) {
     return `${startVal || '—'} – ${endVal || '—'}`
   }
 
@@ -170,6 +76,31 @@ function formatDuration(startVal, endVal) {
     year: 'numeric',
   })
   return `${sLabel} – ${eLabel}`
+}
+
+function roundQty3(val) {
+  const num = Number(val)
+  if (!Number.isFinite(num)) return 0
+  return Math.round(num * 1000) / 1000
+}
+
+function getResourceAvailable(resRow) {
+  if (!resRow) return 0
+  return Math.max(
+    0,
+    roundQty3(Number(resRow.currentStock || 0) - Number(resRow.reservedStock || 0))
+  )
+}
+
+function normalizeContract(row) {
+  return {
+    ...row,
+    startDate: toDateInputValue(row.startDate),
+    deliveryDate: toDateInputValue(row.deliveryDate),
+    assignedQuantity: Number(row.assignedQuantity) || 0,
+    completedQuantity: Number(row.completedQuantity) || 0,
+    dailyCapacity: Number(row.dailyCapacity) || 0,
+  }
 }
 
 function getStatusMeta(status) {
@@ -461,6 +392,7 @@ function ContractGarmentArtwork({ type }) {
 }
 
 const EMPTY_FORM = {
+  acceptedOrderId: '',
   contractCode: '',
   contractName: '',
   contractorId: '',
@@ -479,20 +411,87 @@ const CompanyContracts = () => {
   const location = useLocation()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [contracts, setContracts] = useState(INITIAL_CONTRACTS)
+  const [contracts, setContracts] = useState([])
+  const [contractors, setContractors] = useState([])
+  const [productsList, setProductsList] = useState([])
+  const [acceptedOrders, setAcceptedOrders] = useState([])
+  const [resourcesList, setResourcesList] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingContractId, setEditingContractId] = useState(null)
   const [selectedContract, setSelectedContract] = useState(null)
-  const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+  const { displayName, firstInitial } = useCurrentUser('Company', 'C')
+
+  const [showContractorForm, setShowContractorForm] = useState(false)
+  const [contractorSaving, setContractorSaving] = useState(false)
+  const [contractorForm, setContractorForm] = useState({
+    name: '',
+    mobile: '',
+    dailyCapacity: '',
+    address: '',
+  })
 
   const [formState, setFormState] = useState(EMPTY_FORM)
+  const [assignmentMode, setAssignmentMode] = useState('WHOLE')
+  const [formResources, setFormResources] = useState([])
+  const [saveProductRequirements, setSaveProductRequirements] = useState(true)
   const [formError, setFormError] = useState('')
 
   const searchInputRef = useRef(null)
+
+  const fetchContractsData = async () => {
+    const res = await axios.get(
+      `${import.meta.env.VITE_BACKEND_URL}/company/contracts/getall`,
+      { withCredentials: true }
+    )
+    const rows = Array.isArray(res.data?.data) ? res.data.data : []
+    setContracts(rows.map(normalizeContract))
+    setContractors(Array.isArray(res.data?.contractors) ? res.data.contractors : [])
+    setProductsList(Array.isArray(res.data?.products) ? res.data.products : [])
+    setAcceptedOrders(
+      Array.isArray(res.data?.acceptedOrders) ? res.data.acceptedOrders : []
+    )
+    setResourcesList(Array.isArray(res.data?.resources) ? res.data.resources : [])
+  }
+
+  useEffect(() => {
+    let active = true
+    axios
+      .get(`${import.meta.env.VITE_BACKEND_URL}/company/contracts/getall`, {
+        withCredentials: true,
+      })
+      .then((res) => {
+        if (!active) return
+        const rows = Array.isArray(res.data?.data) ? res.data.data : []
+        setContracts(rows.map(normalizeContract))
+        setContractors(Array.isArray(res.data?.contractors) ? res.data.contractors : [])
+        setProductsList(Array.isArray(res.data?.products) ? res.data.products : [])
+        setAcceptedOrders(
+          Array.isArray(res.data?.acceptedOrders) ? res.data.acceptedOrders : []
+        )
+        setResourcesList(Array.isArray(res.data?.resources) ? res.data.resources : [])
+      })
+      .catch((err) => {
+        if (!active) return
+        console.error(err)
+        if (err.response?.status === 401) {
+          navigate('/login')
+        } else {
+          setToastMsg(err.response?.data?.message || 'Unable to load contracts.')
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [navigate])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -512,19 +511,88 @@ const CompanyContracts = () => {
   }, [toastMsg])
 
   const contractorById = useMemo(
-    () => Object.fromEntries(SAMPLE_CONTRACTORS.map((c) => [c.id, c])),
-    []
+    () => Object.fromEntries(contractors.map((c) => [c.id, c])),
+    [contractors]
   )
   const productById = useMemo(
-    () => Object.fromEntries(SAMPLE_PRODUCTS.map((p) => [p.id, p])),
-    []
+    () => Object.fromEntries(productsList.map((p) => [p.id, p])),
+    [productsList]
+  )
+  const acceptedOrderById = useMemo(
+    () => Object.fromEntries(acceptedOrders.map((ao) => [ao.id, ao])),
+    [acceptedOrders]
+  )
+  const resourceById = useMemo(
+    () => Object.fromEntries(resourcesList.map((r) => [r.id, r])),
+    [resourcesList]
+  )
+  const editingContract = useMemo(
+    () => contracts.find((c) => c.id === editingContractId) || null,
+    [contracts, editingContractId]
+  )
+  const existingAllocByResourceId = useMemo(() => {
+    if (!editingContract || !Array.isArray(editingContract.resourceAllocations)) {
+      return {}
+    }
+    return Object.fromEntries(
+      editingContract.resourceAllocations.map((a) => [
+        a.resourceId,
+        roundQty3(Number(a.quantityDeducted) || 0),
+      ])
+    )
+  }, [editingContract])
+  const resourceCheckRows = useMemo(() => {
+    return formResources.map((row, idx) => {
+      const resObj = row.resourceId ? resourceById[row.resourceId] : null
+      const reqQty = roundQty3(Number(row.requiredQuantity) || 0)
+      const currentAvail = getResourceAvailable(resObj)
+      const alreadyAllocated = row.resourceId
+        ? existingAllocByResourceId[row.resourceId] || 0
+        : 0
+      const effectiveAvail = roundQty3(currentAvail + alreadyAllocated)
+      const shortfall = reqQty > effectiveAvail ? roundQty3(reqQty - effectiveAvail) : 0
+      return {
+        ...row,
+        idx,
+        resource: resObj,
+        reqQty,
+        currentAvail,
+        effectiveAvail,
+        shortfall,
+        isInsufficient: Boolean(resObj && reqQty > 0 && shortfall > 0),
+      }
+    })
+  }, [formResources, resourceById, existingAllocByResourceId])
+  const insufficientResourceRows = useMemo(
+    () => resourceCheckRows.filter((r) => r.isInsufficient),
+    [resourceCheckRows]
+  )
+  const selectedAcceptedOrder = formState.acceptedOrderId
+    ? acceptedOrderById[formState.acceptedOrderId] || null
+    : null
+  const maxAssignableFromOrder = useMemo(() => {
+    if (!selectedAcceptedOrder) return null
+    const baseRemaining = Number(selectedAcceptedOrder.remainingQuantity) || 0
+    if (editingContract && editingContract.acceptedOrderId === selectedAcceptedOrder.id) {
+      return baseRemaining + (Number(editingContract.assignedQuantity) || 0)
+    }
+    return baseRemaining
+  }, [selectedAcceptedOrder, editingContract])
+  const selectableAcceptedOrders = useMemo(
+    () =>
+      acceptedOrders.filter(
+        (ao) =>
+          Number(ao.remainingQuantity) > 0 ||
+          (editingContract && editingContract.acceptedOrderId === ao.id)
+      ),
+    [acceptedOrders, editingContract]
   )
 
   const enrichedContracts = useMemo(
     () =>
       contracts.map((c) => {
-        const contractor = contractorById[c.contractorId]
-        const product = productById[c.productId]
+        const contractor = c.contractor || contractorById[c.contractorId]
+        const product = c.product || productById[c.productId]
         const assigned = Number(c.assignedQuantity) || 0
         const completed = Number(c.completedQuantity) || 0
         const progressPct =
@@ -536,7 +604,7 @@ const CompanyContracts = () => {
           contractorName: contractor?.name || 'Assigned Contractor',
           contractorMobile: contractor?.mobile || '—',
           productName,
-          artworkType: product?.artworkType || inferArtworkFromProduct(productName),
+          artworkType: inferArtworkFromProduct(productName),
           durationLabel: formatDuration(c.startDate, c.deliveryDate),
           progressPct,
         }
@@ -582,19 +650,79 @@ const CompanyContracts = () => {
     })
   }, [enrichedContracts, statusFilter, searchQuery])
 
+  const buildDefaultResourceRows = (productId, qtyValue) => {
+    const prod = productById[productId]
+    const reqs = Array.isArray(prod?.resourceRequirements)
+      ? prod.resourceRequirements
+      : []
+    if (reqs.length === 0) return []
+    const qty = Number(qtyValue) || 0
+    return reqs.map((r) => {
+      const perUnit = Number(r.quantityPerUnit) || 0
+      return {
+        resourceId: r.resourceId,
+        quantityPerUnit: String(perUnit),
+        requiredQuantity: qty > 0 ? String(roundQty3(perUnit * qty)) : '',
+        mode: 'PER_UNIT',
+      }
+    })
+  }
+
+  const syncResourceQuantitiesForAssigned = (rows, nextAssignedQty) => {
+    const qty = Number(nextAssignedQty) || 0
+    return rows.map((row) => {
+      if (row.mode === 'PER_UNIT' && row.quantityPerUnit !== '') {
+        const perUnit = Number(row.quantityPerUnit) || 0
+        return {
+          ...row,
+          requiredQuantity: qty > 0 ? String(roundQty3(perUnit * qty)) : '',
+        }
+      }
+      return row
+    })
+  }
+
   const handleOpenCreateForm = () => {
     const nextNum = String(contracts.length + 1).padStart(3, '0')
     setFormState({
       ...EMPTY_FORM,
       contractCode: `CON-2026-${nextNum}`,
     })
+    setAssignmentMode('WHOLE')
+    setFormResources([])
+    setSaveProductRequirements(true)
     setFormError('')
     setEditingContractId(null)
     setShowForm(true)
   }
 
   const handleStartEditContract = (contract) => {
+    const linkedAo = contract.acceptedOrderId
+      ? acceptedOrderById[contract.acceptedOrderId]
+      : null
+    const editMaxQty = linkedAo
+      ? (Number(linkedAo.remainingQuantity) || 0) + (Number(contract.assignedQuantity) || 0)
+      : null
+
+    const assignedNum = Number(contract.assignedQuantity) || 0
+    const existingAllocs = Array.isArray(contract.resourceAllocations)
+      ? contract.resourceAllocations.map((a) => {
+          const totalDeducted = Number(a.quantityDeducted) || 0
+          const perUnit =
+            assignedNum > 0
+              ? Math.round((totalDeducted / assignedNum) * 10000) / 10000
+              : 0
+          return {
+            resourceId: a.resourceId,
+            quantityPerUnit: perUnit > 0 ? String(perUnit) : '',
+            requiredQuantity: String(roundQty3(totalDeducted)),
+            mode: 'TOTAL',
+          }
+        })
+      : []
+
     setFormState({
+      acceptedOrderId: contract.acceptedOrderId || '',
       contractCode: contract.contractCode || '',
       contractName: contract.contractName || '',
       contractorId: contract.contractorId || '',
@@ -610,6 +738,17 @@ const CompanyContracts = () => {
       status: contract.status || 'DRAFT',
       remarks: contract.remarks || '',
     })
+    setAssignmentMode(
+      editMaxQty != null && Number(contract.assignedQuantity) < editMaxQty
+        ? 'PARTIAL'
+        : 'WHOLE'
+    )
+    setFormResources(
+      existingAllocs.length > 0
+        ? existingAllocs
+        : buildDefaultResourceRows(contract.productId, contract.assignedQuantity)
+    )
+    setSaveProductRequirements(false)
     setFormError('')
     setSelectedContract(null)
     setEditingContractId(contract.id)
@@ -618,9 +757,145 @@ const CompanyContracts = () => {
 
   const handleResetAndCloseForm = () => {
     setFormState(EMPTY_FORM)
+    setAssignmentMode('WHOLE')
+    setFormResources([])
+    setSaveProductRequirements(true)
     setFormError('')
     setEditingContractId(null)
     setShowForm(false)
+  }
+
+  const handleAcceptedOrderChange = (acceptedOrderId) => {
+    if (!acceptedOrderId) {
+      setFormState((prev) => ({ ...prev, acceptedOrderId: '' }))
+      setAssignmentMode('WHOLE')
+      return
+    }
+
+    const ao = acceptedOrderById[acceptedOrderId]
+    if (!ao) return
+
+    const baseRemaining = Number(ao.remainingQuantity) || 0
+    const availableQty =
+      editingContract && editingContract.acceptedOrderId === ao.id
+        ? baseRemaining + (Number(editingContract.assignedQuantity) || 0)
+        : baseRemaining
+    const nextProductId = ao.productId || formState.productId
+
+    setAssignmentMode('WHOLE')
+    setFormState((prev) => ({
+      ...prev,
+      acceptedOrderId,
+      productId: nextProductId,
+      contractName: `${ao.productName} — ${ao.orderCode}`,
+      assignedQuantity: String(availableQty),
+      deliveryDate: toDateInputValue(ao.expectedDeliveryDate) || prev.deliveryDate,
+    }))
+
+    if (!editingContract) {
+      const defaults = buildDefaultResourceRows(nextProductId, availableQty)
+      if (defaults.length > 0) {
+        setFormResources(defaults)
+      } else {
+        setFormResources((prev) =>
+          syncResourceQuantitiesForAssigned(prev, availableQty)
+        )
+      }
+    } else {
+      setFormResources((prev) =>
+        syncResourceQuantitiesForAssigned(prev, availableQty)
+      )
+    }
+  }
+
+  const handleProductChange = (nextProductId) => {
+    setFormState((prev) => ({ ...prev, productId: nextProductId }))
+    if (!editingContract) {
+      const defaults = buildDefaultResourceRows(
+        nextProductId,
+        formState.assignedQuantity
+      )
+      if (defaults.length > 0) {
+        setFormResources(defaults)
+      }
+    }
+  }
+
+  const handleAssignmentModeChange = (mode) => {
+    setAssignmentMode(mode)
+    if (!selectedAcceptedOrder) return
+    const availableQty = maxAssignableFromOrder ?? 0
+    let nextQty = formState.assignedQuantity
+    if (mode === 'WHOLE') {
+      nextQty = String(availableQty)
+    } else if (
+      mode === 'PARTIAL' &&
+      Number(formState.assignedQuantity) >= availableQty &&
+      availableQty > 1
+    ) {
+      nextQty = String(Math.max(1, Math.floor(availableQty / 2)))
+    }
+    setFormState((prev) => ({
+      ...prev,
+      assignedQuantity: nextQty,
+    }))
+    setFormResources((prev) => syncResourceQuantitiesForAssigned(prev, nextQty))
+  }
+
+  const handleAddResourceRow = () => {
+    const usedIds = new Set(formResources.map((r) => r.resourceId))
+    const nextRes =
+      resourcesList.find((r) => !usedIds.has(r.id)) || resourcesList[0]
+    setFormResources((prev) => [
+      ...prev,
+      {
+        resourceId: nextRes?.id || '',
+        quantityPerUnit: '',
+        requiredQuantity: '',
+        mode: 'PER_UNIT',
+      },
+    ])
+  }
+
+  const handleUpdateResourceRow = (index, field, value) => {
+    const assignedQty = Number(formState.assignedQuantity) || 0
+    setFormResources((prev) =>
+      prev.map((row, i) => {
+        if (i !== index) return row
+        if (field === 'resourceId') {
+          return { ...row, resourceId: value }
+        }
+        if (field === 'quantityPerUnit') {
+          const perUnit = Number(value)
+          return {
+            ...row,
+            mode: 'PER_UNIT',
+            quantityPerUnit: value,
+            requiredQuantity:
+              value !== '' && Number.isFinite(perUnit) && assignedQty > 0
+                ? String(roundQty3(perUnit * assignedQty))
+                : '',
+          }
+        }
+        if (field === 'requiredQuantity') {
+          const total = Number(value)
+          return {
+            ...row,
+            mode: 'TOTAL',
+            requiredQuantity: value,
+            quantityPerUnit:
+              value !== '' && Number.isFinite(total) && assignedQty > 0
+                ? String(Math.round((total / assignedQty) * 10000) / 10000)
+                : row.quantityPerUnit,
+          }
+        }
+        return row
+      })
+    )
+  }
+
+  const handleRemoveResourceRow = (index) => {
+    setFormResources((prev) => prev.filter((_, i) => i !== index))
   }
 
   const handleContractorChange = (contractorId) => {
@@ -635,8 +910,58 @@ const CompanyContracts = () => {
     }))
   }
 
-  const handleSubmitContract = (e) => {
+  const handleCreateContractor = async () => {
+    if (contractorSaving) return
+    setFormError('')
+
+    const name = contractorForm.name.trim()
+    const mobile = contractorForm.mobile.trim()
+    const dailyCapacity = Number(contractorForm.dailyCapacity)
+
+    if (!name || !mobile || !Number.isInteger(dailyCapacity) || dailyCapacity <= 0) {
+      setFormError('Contractor name, mobile number, and positive daily capacity are required.')
+      return
+    }
+
+    setContractorSaving(true)
+    try {
+      const res = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/company/contracts/contractors/create`,
+        {
+          name,
+          mobile,
+          dailyCapacity,
+          address: contractorForm.address.trim() || null,
+        },
+        { withCredentials: true }
+      )
+      const created = res.data?.data
+      if (created) {
+        setContractors((prev) => [...prev, created])
+        setFormState((prev) => ({
+          ...prev,
+          contractorId: created.id,
+          dailyCapacity: prev.dailyCapacity || String(created.dailyCapacity),
+        }))
+      }
+      setContractorForm({ name: '', mobile: '', dailyCapacity: '', address: '' })
+      setShowContractorForm(false)
+      setToastMsg(res.data?.message || 'Contractor added.')
+    } catch (err) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setFormError(err.response?.data?.message || 'Unable to add contractor.')
+    } finally {
+      setContractorSaving(false)
+    }
+  }
+
+  const handleSubmitContract = async (e) => {
     e.preventDefault()
+    if (saving) return
     setFormError('')
 
     const contractCode = formState.contractCode.trim()
@@ -665,6 +990,12 @@ const CompanyContracts = () => {
       setFormError('Assigned Quantity must be a positive whole number.')
       return
     }
+    if (maxAssignableFromOrder !== null && assignedQuantity > maxAssignableFromOrder) {
+      setFormError(
+        `Assigned Quantity (${assignedQuantity}) cannot exceed remaining accepted order stock (${maxAssignableFromOrder} pcs).`
+      )
+      return
+    }
     if (
       !Number.isInteger(completedQuantity) ||
       completedQuantity < 0 ||
@@ -686,17 +1017,41 @@ const CompanyContracts = () => {
       return
     }
 
-    const duplicateCode = contracts.some(
-      (c) =>
-        c.contractCode.toLowerCase() === contractCode.toLowerCase() &&
-        c.id !== editingContractId
-    )
-    if (duplicateCode) {
-      setFormError(`Contract Code "${contractCode}" already exists.`)
+    const preparedResources = []
+    for (const row of formResources) {
+      if (!row.resourceId) {
+        setFormError('Please select a resource for each added requirement row or remove empty rows.')
+        return
+      }
+      const reqQty = roundQty3(Number(row.requiredQuantity))
+      if (!Number.isFinite(reqQty) || reqQty <= 0) {
+        const resName = resourceById[row.resourceId]?.name || 'selected resource'
+        setFormError(`Please enter a positive required quantity for ${resName}.`)
+        return
+      }
+      preparedResources.push({
+        resourceId: row.resourceId,
+        requiredQuantity: reqQty,
+        quantityPerUnit:
+          row.quantityPerUnit !== '' && Number(row.quantityPerUnit) > 0
+            ? Number(row.quantityPerUnit)
+            : undefined,
+      })
+    }
+
+    if (insufficientResourceRows.length > 0) {
+      const details = insufficientResourceRows
+        .map(
+          (r) =>
+            `${r.resource?.name} (required ${r.reqQty} ${r.resource?.unit}, available ${r.effectiveAvail} ${r.resource?.unit}, short by ${r.shortfall} ${r.resource?.unit})`
+        )
+        .join('; ')
+      setFormError(`Resource insufficient: ${details}`)
       return
     }
 
     const payload = {
+      acceptedOrderId: formState.acceptedOrderId || null,
       contractCode,
       contractName,
       contractorId: formState.contractorId,
@@ -708,28 +1063,54 @@ const CompanyContracts = () => {
       deliveryDate: formState.deliveryDate,
       status: formState.status || 'DRAFT',
       remarks: formState.remarks.trim(),
+      saveProductRequirements,
+      ...(preparedResources.length > 0 || editingContractId
+        ? { resourceRequirements: preparedResources }
+        : {}),
     }
 
-    if (editingContractId) {
-      setContracts((prev) =>
-        prev.map((c) => (c.id === editingContractId ? { ...c, ...payload } : c))
+    setSaving(true)
+    try {
+      if (editingContractId) {
+        const res = await axios.patch(
+          `${import.meta.env.VITE_BACKEND_URL}/company/contracts/update/${editingContractId}`,
+          payload,
+          { withCredentials: true }
+        )
+        await fetchContractsData()
+        setFormState(EMPTY_FORM)
+        setAssignmentMode('WHOLE')
+        setFormResources([])
+        setSaveProductRequirements(true)
+        setEditingContractId(null)
+        setShowForm(false)
+        setToastMsg(res.data?.message || `Contract ${contractCode} updated.`)
+        return
+      }
+
+      const res = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/company/contracts/create`,
+        payload,
+        { withCredentials: true }
       )
+      await fetchContractsData()
       setFormState(EMPTY_FORM)
-      setEditingContractId(null)
+      setAssignmentMode('WHOLE')
+      setFormResources([])
+      setSaveProductRequirements(true)
       setShowForm(false)
-      setToastMsg(`Contract ${contractCode} updated (frontend preview).`)
-      return
+      setStatusFilter('ALL')
+      setToastMsg(res.data?.message || `Contract ${contractCode} created.`)
+    } catch (err) {
+      console.error(err)
+      if (err.response?.status === 401) {
+        navigate('/login')
+        return
+      }
+      setFormError(err.response?.data?.message || 'Unable to save contract.')
+    } finally {
+      setSaving(false)
     }
-
-    const newContract = {
-      id: `con-${Date.now()}`,
-      ...payload,
-    }
-    setContracts((prev) => [newContract, ...prev])
-    setFormState(EMPTY_FORM)
-    setShowForm(false)
-    setStatusFilter('ALL')
-    setToastMsg(`Contract ${contractCode} created (frontend preview).`)
   }
 
   return (
@@ -821,7 +1202,7 @@ const CompanyContracts = () => {
               </p>
               <button
                 type="button"
-                onClick={() => setToastMsg('Logout action (frontend preview).')}
+                onClick={() => performLogout(navigate)}
                 className="mt-3 w-full py-2 px-3 rounded-lg bg-[#1F1F23] hover:bg-[#27272C] border border-white/[0.12] text-[12px] font-medium text-zinc-200 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -883,43 +1264,14 @@ const CompanyContracts = () => {
           <div className="flex items-center gap-3 relative">
             <button
               type="button"
-              onClick={() => {
-                setNotificationsOpen((prev) => !prev)
-                setAccountMenuOpen(false)
-              }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
-              aria-label="Notifications"
-            >
-              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5" />
-                <path d="M9.5 17a2.5 2.5 0 0 0 5 0" />
-              </svg>
-            </button>
-
-            {notificationsOpen && (
-              <div className="absolute right-24 top-11 z-30 w-72 rounded-xl bg-[#18181B] border border-white/[0.1] p-3 shadow-2xl">
-                <div className="text-xs font-semibold text-zinc-200 mb-2">Notifications</div>
-                <div className="space-y-2 text-xs text-zinc-400">
-                  <div className="p-2 rounded-lg bg-white/[0.03]">
-                    {stats.inProgress} contracts currently in progress.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountMenuOpen((prev) => !prev)
-                setNotificationsOpen(false)
-              }}
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
               className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-full hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               <span className="w-8 h-8 rounded-full bg-[#242428] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-zinc-200">
-                R
+                {firstInitial}
               </span>
               <span className="text-[13px] font-medium text-zinc-200 hidden sm:inline">
-                Rahul Textiles
+                {displayName}
               </span>
               <svg className="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="m6 9 6 6 6-6" />
@@ -929,7 +1281,7 @@ const CompanyContracts = () => {
             {accountMenuOpen && (
               <div className="absolute right-0 top-11 z-30 w-44 rounded-xl bg-[#18181B] border border-white/[0.1] py-1 shadow-2xl text-xs">
                 <div className="px-3.5 py-2 border-b border-white/[0.07]">
-                  <div className="font-medium text-white">Rahul Textiles</div>
+                  <div className="font-medium text-white truncate">{displayName}</div>
                   <div className="text-zinc-500">Company Portal</div>
                 </div>
                 <button
@@ -946,7 +1298,7 @@ const CompanyContracts = () => {
                   type="button"
                   onClick={() => {
                     setAccountMenuOpen(false)
-                    setToastMsg('Logout action (frontend preview).')
+                    performLogout(navigate)
                   }}
                   className="w-full text-left px-3.5 py-2 text-zinc-400 hover:text-white hover:bg-white/[0.05] cursor-pointer"
                 >
@@ -1001,6 +1353,108 @@ const CompanyContracts = () => {
                   </div>
                 )}
 
+                {/* Accepted Order Selection + Whole / Partial Allocation */}
+                <div className="rounded-xl bg-[#121215] border border-white/[0.08] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-[12.5px] font-medium text-zinc-200">
+                      Order (Accepted Orders)
+                    </label>
+                    <span className="text-[11px] text-zinc-400">
+                      {selectableAcceptedOrders.length} accepted order
+                      {selectableAcceptedOrders.length === 1 ? '' : 's'} with remaining stock
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <select
+                      value={formState.acceptedOrderId}
+                      onChange={(e) => handleAcceptedOrderChange(e.target.value)}
+                      className="w-full appearance-none rounded-xl bg-[#1A1A1E] border border-white/[0.09] focus:border-white/[0.24] px-3.5 py-2.5 pr-9 text-[13px] text-zinc-100 outline-none transition-colors cursor-pointer"
+                    >
+                      <option value="" className="bg-[#18181B] text-zinc-400">
+                        {selectableAcceptedOrders.length === 0
+                          ? 'No accepted orders with remaining stock (manual contract)'
+                          : 'Select an accepted order (optional)'}
+                      </option>
+                      {selectableAcceptedOrders.map((ao) => (
+                        <option key={ao.id} value={ao.id} className="bg-[#18181B] text-zinc-100">
+                          {ao.orderCode} — {ao.productName} ({ao.customerName}) • Remaining:{' '}
+                          {Number(ao.remainingQuantity).toLocaleString('en-IN')} /{' '}
+                          {Number(ao.totalQuantity).toLocaleString('en-IN')} pcs
+                        </option>
+                      ))}
+                    </select>
+                    <svg
+                      className="w-4 h-4 text-zinc-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </div>
+
+                  {selectedAcceptedOrder && (
+                    <div className="rounded-xl bg-[#18181C] border border-white/[0.07] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-1 text-xs">
+                        <div className="text-zinc-200 font-medium">
+                          {selectedAcceptedOrder.orderCode} • {selectedAcceptedOrder.productName}
+                        </div>
+                        <div className="text-zinc-400 flex flex-wrap gap-x-4 gap-y-1">
+                          <span>
+                            Total Order:{' '}
+                            <strong className="text-zinc-200">
+                              {Number(selectedAcceptedOrder.totalQuantity).toLocaleString('en-IN')} pcs
+                            </strong>
+                          </span>
+                          <span>
+                            Available Stock:{' '}
+                            <strong className="text-indigo-300">
+                              {Number(maxAssignableFromOrder).toLocaleString('en-IN')} pcs
+                            </strong>
+                          </span>
+                          <span>
+                            Remaining After Contract:{' '}
+                            <strong className="text-emerald-300">
+                              {Math.max(
+                                0,
+                                (maxAssignableFromOrder || 0) -
+                                  (Number(formState.assignedQuantity) || 0)
+                              ).toLocaleString('en-IN')}{' '}
+                              pcs
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleAssignmentModeChange('WHOLE')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                            assignmentMode === 'WHOLE'
+                              ? 'bg-white text-[#111113] border-white'
+                              : 'bg-[#222227] text-zinc-300 border-white/[0.08] hover:text-white'
+                          }`}
+                        >
+                          Whole Order
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAssignmentModeChange('PARTIAL')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                            assignmentMode === 'PARTIAL'
+                              ? 'bg-indigo-500 text-white border-indigo-400'
+                              : 'bg-[#222227] text-zinc-300 border-white/[0.08] hover:text-white'
+                          }`}
+                        >
+                          Partial Order
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {/* Contract Code + Contract Name */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -1037,9 +1491,18 @@ const CompanyContracts = () => {
                 {/* Contractor + Product */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[12.5px] font-medium text-zinc-200 mb-1.5">
-                      Contractor <span className="text-rose-400">*</span>
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-[12.5px] font-medium text-zinc-200">
+                        Contractor <span className="text-rose-400">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowContractorForm((prev) => !prev)}
+                        className="text-[11.5px] font-medium text-indigo-300 hover:text-indigo-200 cursor-pointer"
+                      >
+                        {showContractorForm ? 'Close' : '+ Add Contractor'}
+                      </button>
+                    </div>
                     <div className="relative">
                       <select
                         value={formState.contractorId}
@@ -1047,9 +1510,11 @@ const CompanyContracts = () => {
                         className="w-full appearance-none rounded-xl bg-[#1A1A1E] border border-white/[0.09] focus:border-white/[0.24] px-3.5 py-2.5 pr-9 text-[13px] text-zinc-100 outline-none transition-colors cursor-pointer"
                       >
                         <option value="" className="bg-[#18181B] text-zinc-400">
-                          Select contractor
+                          {contractors.length === 0
+                            ? 'No contractors yet — click + Add Contractor'
+                            : 'Select contractor'}
                         </option>
-                        {SAMPLE_CONTRACTORS.map((ctr) => (
+                        {contractors.map((ctr) => (
                           <option key={ctr.id} value={ctr.id} className="bg-[#18181B] text-zinc-100">
                             {ctr.name} (Cap: {ctr.dailyCapacity}/day)
                           </option>
@@ -1065,6 +1530,66 @@ const CompanyContracts = () => {
                         <path d="m6 9 6 6 6-6" />
                       </svg>
                     </div>
+
+                    {showContractorForm && (
+                      <div className="mt-2.5 rounded-xl bg-[#121215] border border-white/[0.08] p-3 space-y-2.5">
+                        <div className="text-[11.5px] font-medium text-zinc-300">
+                          New Contractor
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={contractorForm.name}
+                            onChange={(e) =>
+                              setContractorForm((prev) => ({ ...prev, name: e.target.value }))
+                            }
+                            placeholder="Contractor name *"
+                            className="rounded-lg bg-[#1A1A1E] border border-white/[0.09] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={contractorForm.mobile}
+                            onChange={(e) =>
+                              setContractorForm((prev) => ({ ...prev, mobile: e.target.value }))
+                            }
+                            placeholder="Mobile number *"
+                            className="rounded-lg bg-[#1A1A1E] border border-white/[0.09] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            value={contractorForm.dailyCapacity}
+                            onChange={(e) =>
+                              setContractorForm((prev) => ({
+                                ...prev,
+                                dailyCapacity: e.target.value,
+                              }))
+                            }
+                            placeholder="Daily capacity *"
+                            className="rounded-lg bg-[#1A1A1E] border border-white/[0.09] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={contractorForm.address}
+                            onChange={(e) =>
+                              setContractorForm((prev) => ({ ...prev, address: e.target.value }))
+                            }
+                            placeholder="Address (optional)"
+                            className="rounded-lg bg-[#1A1A1E] border border-white/[0.09] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none"
+                          />
+                        </div>
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            disabled={contractorSaving}
+                            onClick={handleCreateContractor}
+                            className="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-white disabled:opacity-60 text-[#111113] text-xs font-semibold cursor-pointer"
+                          >
+                            {contractorSaving ? 'Saving...' : 'Save Contractor'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1074,15 +1599,13 @@ const CompanyContracts = () => {
                     <div className="relative">
                       <select
                         value={formState.productId}
-                        onChange={(e) =>
-                          setFormState((prev) => ({ ...prev, productId: e.target.value }))
-                        }
+                        onChange={(e) => handleProductChange(e.target.value)}
                         className="w-full appearance-none rounded-xl bg-[#1A1A1E] border border-white/[0.09] focus:border-white/[0.24] px-3.5 py-2.5 pr-9 text-[13px] text-zinc-100 outline-none transition-colors cursor-pointer"
                       >
                         <option value="" className="bg-[#18181B] text-zinc-400">
                           Select product
                         </option>
-                        {SAMPLE_PRODUCTS.map((prd) => (
+                        {productsList.map((prd) => (
                           <option key={prd.id} value={prd.id} className="bg-[#18181B] text-zinc-100">
                             {prd.productName}
                           </option>
@@ -1110,11 +1633,28 @@ const CompanyContracts = () => {
                     <input
                       type="number"
                       min="1"
+                      max={maxAssignableFromOrder ?? undefined}
                       step="1"
                       value={formState.assignedQuantity}
-                      onChange={(e) =>
-                        setFormState((prev) => ({ ...prev, assignedQuantity: e.target.value }))
-                      }
+                      onChange={(e) => {
+                        const val = e.target.value
+                        if (
+                          maxAssignableFromOrder !== null &&
+                          val !== '' &&
+                          Number(val) < maxAssignableFromOrder
+                        ) {
+                          setAssignmentMode('PARTIAL')
+                        } else if (
+                          maxAssignableFromOrder !== null &&
+                          Number(val) === maxAssignableFromOrder
+                        ) {
+                          setAssignmentMode('WHOLE')
+                        }
+                        setFormState((prev) => ({ ...prev, assignedQuantity: val }))
+                        setFormResources((prev) =>
+                          syncResourceQuantitiesForAssigned(prev, val)
+                        )
+                      }}
                       placeholder="e.g. 2000"
                       className="w-full rounded-xl bg-[#1A1A1E] border border-white/[0.09] focus:border-white/[0.24] px-3.5 py-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-500 outline-none transition-colors"
                     />
@@ -1216,6 +1756,180 @@ const CompanyContracts = () => {
                   </div>
                 </div>
 
+                {/* Resource Requirements (Subtracted from Resources on Assign) */}
+                <div className="rounded-xl bg-[#121215] border border-white/[0.08] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[12.5px] font-medium text-zinc-200">
+                        Resource Requirements
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        Required resources are checked and subtracted from available stock when creating the contract.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddResourceRow}
+                      disabled={resourcesList.length === 0}
+                      className="px-3 py-1.5 rounded-lg bg-[#1F1F25] hover:bg-[#282830] disabled:opacity-50 border border-white/[0.1] text-[11.5px] font-medium text-indigo-300 cursor-pointer"
+                    >
+                      + Add Resource
+                    </button>
+                  </div>
+
+                  {resourceCheckRows.length === 0 ? (
+                    <div className="rounded-lg bg-[#18181C] border border-white/[0.05] px-3.5 py-2.5 text-xs text-zinc-400">
+                      {resourcesList.length === 0
+                        ? 'No active resources found in inventory.'
+                        : 'No resource requirements added yet. Click "+ Add Resource" to deduct required stock (e.g. Cotton) for this contract.'}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {resourceCheckRows.map((row) => (
+                        <div
+                          key={`req-row-${row.idx}`}
+                          className={`rounded-xl border p-3 space-y-2 ${
+                            row.isInsufficient
+                              ? 'bg-rose-500/10 border-rose-500/35'
+                              : 'bg-[#18181C] border-white/[0.07]'
+                          }`}
+                        >
+                          <div className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_auto] gap-2.5 items-end">
+                            <div>
+                              <label className="block text-[11px] text-zinc-400 mb-1">
+                                Resource
+                              </label>
+                              <select
+                                value={row.resourceId}
+                                onChange={(e) =>
+                                  handleUpdateResourceRow(
+                                    row.idx,
+                                    'resourceId',
+                                    e.target.value
+                                  )
+                                }
+                                className="w-full rounded-lg bg-[#121215] border border-white/[0.09] px-3 py-2 text-xs text-zinc-100 outline-none"
+                              >
+                                <option value="">Select resource</option>
+                                {resourcesList.map((resOpt) => (
+                                  <option key={resOpt.id} value={resOpt.id}>
+                                    {resOpt.name} (Available:{' '}
+                                    {getResourceAvailable(resOpt).toLocaleString('en-IN')}{' '}
+                                    {resOpt.unit})
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] text-zinc-400 mb-1">
+                                Qty / Piece ({row.resource?.unit || 'unit'})
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={row.quantityPerUnit}
+                                onChange={(e) =>
+                                  handleUpdateResourceRow(
+                                    row.idx,
+                                    'quantityPerUnit',
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="e.g. 0.5"
+                                className="w-full rounded-lg bg-[#121215] border border-white/[0.09] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] text-zinc-400 mb-1">
+                                Total Needed ({row.resource?.unit || 'unit'})
+                              </label>
+                              <input
+                                type="number"
+                                min="0.001"
+                                step="any"
+                                value={row.requiredQuantity}
+                                onChange={(e) =>
+                                  handleUpdateResourceRow(
+                                    row.idx,
+                                    'requiredQuantity',
+                                    e.target.value
+                                  )
+                                }
+                                placeholder="e.g. 500"
+                                className="w-full rounded-lg bg-[#121215] border border-white/[0.09] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none"
+                              />
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveResourceRow(row.idx)}
+                              aria-label="Remove resource requirement"
+                              className="px-2.5 py-2 rounded-lg bg-[#222228] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 text-xs cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
+
+                          {row.resource && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                              <span className="text-zinc-400">
+                                Available Stock:{' '}
+                                <strong className="text-zinc-200">
+                                  {row.effectiveAvail.toLocaleString('en-IN')}{' '}
+                                  {row.resource.unit}
+                                </strong>
+                              </span>
+                              {row.isInsufficient ? (
+                                <span className="text-rose-300 font-medium">
+                                  Resource insufficient: {row.resource.name} — short by{' '}
+                                  {row.shortfall.toLocaleString('en-IN')} {row.resource.unit}
+                                </span>
+                              ) : row.reqQty > 0 ? (
+                                <span className="text-emerald-300 font-medium">
+                                  Sufficient •{' '}
+                                  {roundQty3(row.effectiveAvail - row.reqQty).toLocaleString(
+                                    'en-IN'
+                                  )}{' '}
+                                  {row.resource.unit} left after deduction
+                                </span>
+                              ) : null}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+
+                      {formState.productId && (
+                        <label className="flex items-center gap-2 pt-1 text-[11.5px] text-zinc-300 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={saveProductRequirements}
+                            onChange={(e) => setSaveProductRequirements(e.target.checked)}
+                            className="rounded border-white/20 bg-[#18181C]"
+                          />
+                          <span>
+                            Save per-piece requirements as default for this product
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  )}
+
+                  {insufficientResourceRows.length > 0 && (
+                    <div className="rounded-xl bg-rose-500/15 border border-rose-500/35 px-3.5 py-2.5 text-xs text-rose-200">
+                      <strong>Resource Insufficient:</strong>{' '}
+                      {insufficientResourceRows
+                        .map(
+                          (r) =>
+                            `${r.resource?.name} (need ${r.reqQty} ${r.resource?.unit}, available ${r.effectiveAvail} ${r.resource?.unit}, short by ${r.shortfall} ${r.resource?.unit})`
+                        )
+                        .join('; ')}
+                    </div>
+                  )}
+                </div>
+
                 {/* Remarks */}
                 <div>
                   <label className="block text-[12.5px] font-medium text-zinc-200 mb-1.5">
@@ -1243,9 +1957,14 @@ const CompanyContracts = () => {
                   </button>
                   <button
                     type="submit"
-                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 text-[#111113] text-[13px] font-semibold transition-colors cursor-pointer"
+                    disabled={saving}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-zinc-200 disabled:opacity-60 text-[#111113] text-[13px] font-semibold transition-colors cursor-pointer"
                   >
-                    {editingContractId ? 'Save Changes' : 'Create Contract'}
+                    {saving
+                      ? 'Saving...'
+                      : editingContractId
+                        ? 'Save Changes'
+                        : 'Create Contract'}
                   </button>
                 </div>
               </form>
@@ -1407,7 +2126,11 @@ const CompanyContracts = () => {
               </div>
 
               {/* 2-Column Contract Cards Grid */}
-              {filteredContracts.length === 0 ? (
+              {loading ? (
+                <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-14 px-6 text-center text-sm text-zinc-400">
+                  Loading contracts...
+                </div>
+              ) : filteredContracts.length === 0 ? (
                 <div className="rounded-2xl bg-[#151517] border border-white/[0.07] py-14 px-6 text-center">
                   <p className="text-sm text-zinc-300 font-medium">
                     No matching contracts found
@@ -1462,6 +2185,18 @@ const CompanyContracts = () => {
                             </div>
 
                             <div className="mt-3 space-y-1.5 text-[12px]">
+                              {contract.acceptedOrder && (
+                                <div className="flex items-center gap-2 text-zinc-400">
+                                  <svg className="w-3.5 h-3.5 shrink-0 text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                                    <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+                                    <rect x="9" y="3" width="6" height="4" rx="1" />
+                                  </svg>
+                                  <span className="w-20 shrink-0">Order</span>
+                                  <span className="text-indigo-300 font-medium truncate">
+                                    : {contract.acceptedOrder.orderCode} ({contract.acceptedOrder.remainingQuantity} left)
+                                  </span>
+                                </div>
+                              )}
                               <div className="flex items-center gap-2 text-zinc-400">
                                 <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
                                   <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
@@ -1627,6 +2362,34 @@ const CompanyContracts = () => {
                   {selectedContract.durationLabel}
                 </div>
               </div>
+              {selectedContract.acceptedOrder && (
+                <div className="col-span-2 sm:col-span-3">
+                  <div className="text-zinc-500">Linked Accepted Order</div>
+                  <div className="font-medium text-indigo-300 mt-0.5">
+                    {selectedContract.acceptedOrder.orderCode} — Remaining Stock:{' '}
+                    {Number(selectedContract.acceptedOrder.remainingQuantity).toLocaleString('en-IN')}{' '}
+                    / {Number(selectedContract.acceptedOrder.totalQuantity).toLocaleString('en-IN')} pcs
+                  </div>
+                </div>
+              )}
+              {Array.isArray(selectedContract.resourceAllocations) &&
+                selectedContract.resourceAllocations.length > 0 && (
+                  <div className="col-span-2 sm:col-span-3">
+                    <div className="text-zinc-500">Allocated Resources (Deducted)</div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {selectedContract.resourceAllocations.map((alloc) => (
+                        <span
+                          key={alloc.id}
+                          className="px-2.5 py-1 rounded-lg bg-[#1A1A20] border border-white/[0.08] text-zinc-200 font-medium"
+                        >
+                          {alloc.resource?.name}:{' '}
+                          {Number(alloc.quantityDeducted).toLocaleString('en-IN')}{' '}
+                          {alloc.resource?.unit}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               {selectedContract.remarks && (
                 <div className="col-span-2 sm:col-span-3">
                   <div className="text-zinc-500">Remarks</div>

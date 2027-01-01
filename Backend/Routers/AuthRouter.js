@@ -131,4 +131,43 @@ router.post('/logout', (req, res) => {
   return res.status(200).json({ message: 'Logged out successfully' })
 })
 
+router.get('/me', async (req, res) => {
+  const token = req.cookies?.token
+  if (!token) {
+    return res.status(401).json({ message: 'Unauthorized. Please log in.' })
+  }
+
+  let decoded
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET)
+  } catch {
+    return res.status(401).json({ message: 'Invalid or expired session.' })
+  }
+
+  if (!decoded?.userId) {
+    return res.status(401).json({ message: 'Unauthorized. Please log in.' })
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: {
+        id: true,
+        name: true,
+        phoneNumber: true,
+        type: true,
+      },
+    })
+
+    if (!user) {
+      return res.status(401).json({ message: 'User account not found.' })
+    }
+
+    return res.status(200).json({ user })
+  } catch (err) {
+    console.error('Error fetching current user:', err)
+    return res.status(500).json({ message: 'Server error' })
+  }
+})
+
 export default router

@@ -140,4 +140,100 @@ router.post('/updateProduct', async (req, res) => {
   }
 })
 
+router.patch('/update/:id', async (req, res) => {
+  try {
+    const user = await requireCompanyUser(req, res)
+    if (!user) return
+
+    const { id } = req.params
+    const existing = await prisma.product.findUnique({ where: { id } })
+    if (!existing) {
+      return res.status(404).json({ message: 'Product not found.' })
+    }
+
+    const input = req.body?.product || req.body?.newProduct || req.body || {}
+    const updateData = {}
+
+    if (input.productName !== undefined || input.name !== undefined) {
+      const productName = String(input.productName ?? input.name).trim()
+      if (!productName) {
+        return res.status(400).json({ message: 'Product name cannot be empty.' })
+      }
+      updateData.productName = productName
+    }
+
+    if (input.category !== undefined) {
+      const mappedCategory = CATEGORY_TO_ENUM[String(input.category || '').trim()]
+      if (!mappedCategory) {
+        return res.status(400).json({ message: 'Invalid product category.' })
+      }
+      updateData.category = mappedCategory
+    }
+
+    if (input.description !== undefined) {
+      const description = String(input.description || '').trim()
+      if (!description) {
+        return res.status(400).json({ message: 'Product description cannot be empty.' })
+      }
+      updateData.description = description
+    }
+
+    if (input.fabric !== undefined) {
+      updateData.fabric = String(input.fabric || '100% Cotton').trim()
+    }
+
+    if (input.gsm !== undefined) {
+      const gsm = Number(input.gsm)
+      if (!Number.isInteger(gsm) || gsm <= 0) {
+        return res.status(400).json({ message: 'GSM must be a positive whole number.' })
+      }
+      updateData.gsm = gsm
+    }
+
+    if (input.moq !== undefined) {
+      const moq = Number(input.moq)
+      if (!Number.isInteger(moq) || moq <= 0) {
+        return res.status(400).json({ message: 'MOQ must be a positive whole number.' })
+      }
+      updateData.moq = moq
+    }
+
+    if (input.price !== undefined) {
+      const price = Number(input.price)
+      if (!Number.isFinite(price) || price <= 0) {
+        return res.status(400).json({ message: 'Price must be greater than 0.' })
+      }
+      updateData.price = price
+    }
+
+    if (Array.isArray(input.sizes) && input.sizes.length > 0) {
+      updateData.sizes = input.sizes.map((s) => String(s).trim()).filter(Boolean)
+    }
+
+    if (input.isActive !== undefined) {
+      updateData.isActive = Boolean(input.isActive)
+    }
+
+    if (input.imageUrl !== undefined) {
+      const rawImageUrl = typeof input.imageUrl === 'string' ? input.imageUrl.trim() : ''
+      updateData.imageUrl =
+        rawImageUrl && !rawImageUrl.startsWith('blob:') ? rawImageUrl : null
+    }
+
+    const updatedProduct = await prisma.product.update({
+      where: { id },
+      data: updateData,
+    })
+
+    return res.status(200).json({
+      success: true,
+      message: 'Product updated successfully',
+      data: updatedProduct,
+    })
+  } catch (err) {
+    console.error('Error updating product:', err)
+    return res.status(500).json({ message: 'Server error' })
+  }
+})
+
 export default router
